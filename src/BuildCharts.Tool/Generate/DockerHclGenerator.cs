@@ -57,13 +57,13 @@ public class DockerHclGenerator
         foreach (var targetGroup in groupedTargetsByType)
         {
             var type = targetGroup.Key;
-            var chartName = chartConfig.Dependencies.FirstOrDefault(d => string.Equals(d.Alias ?? d.Name, type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var chartDirectory = $"./.buildcharts/{chartName}";
+            var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => string.Equals(d.Alias, type, StringComparison.OrdinalIgnoreCase))?.Name;
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type);
-            if (chartName != null && HasBundledFiles(chartDirectory))
+            var chartDirectory = $"./.buildcharts/{chartAlias}";
+            if (chartAlias != null && HasBundledFiles(chartDirectory))
             {
                 typeContexts.Add("chartfiles", chartDirectory);
             }
@@ -197,7 +197,7 @@ public class DockerHclGenerator
                     }
                     else
                     {
-                        sb.AppendLine($"        dockerfile = \"{chartDirectory}/Dockerfile\"");
+                        sb.AppendLine($"        dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
                     }
                 }
 
@@ -278,7 +278,7 @@ public class DockerHclGenerator
 
             if (useInlineDockerFile && !hasDockerfile)
             {
-                var dockerfilePath = $"{chartDirectory}/Dockerfile";
+                var dockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
                 if (!File.Exists(dockerfilePath))
                 {
                     throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}");
@@ -297,7 +297,7 @@ public class DockerHclGenerator
                 }
                 else
                 {
-                    sb.AppendLine($"  dockerfile = \"{chartDirectory}/Dockerfile\"");
+                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
                 }
             }
 

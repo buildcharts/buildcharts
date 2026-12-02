@@ -30,7 +30,7 @@ public static class ChartValidator
         }
 
         var supportedTypes = (chartConfig?.Dependencies ?? [])
-            .Select(d => d.Alias ?? d.Name)
+            .Select(d => d.Alias)
             .Where(a => !string.IsNullOrWhiteSpace(a))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
