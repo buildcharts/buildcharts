@@ -1,6 +1,7 @@
 using BuildCharts.Tool.Chart;
 using BuildCharts.Tool.Configuration;
 using BuildCharts.Tool.Configuration.Models;
+using YamlDotNet.Core;
 
 namespace BuildCharts.Tests.Chart;
 
@@ -40,6 +41,19 @@ public sealed class TargetDependencyTests : TestBase
         var result = ConfigurationManager.Deserializer.Deserialize<BuildConfig>($"targets:\n{entry}");
 
         Assert.IsTrue(result.Targets["app"].All(target => target.DependsOn["build"] == "library"));
+    }
+
+    [TestMethod]
+    [DataRow("{ build: { target: library } }")]
+    [DataRow("{ build: [library] }")]
+    [DataRow("{ ? [build, assets] : library }")]
+    public void Deserialize_ShouldRejectStructuredDependencies(string dependencies)
+    {
+        var yaml = $"targets:\n  app:\n    type: docker\n    depends_on: {dependencies}";
+
+        var result = Assert.Throws<YamlException>(() => ConfigurationManager.Deserializer.Deserialize<BuildConfig>(yaml));
+
+        StringAssert.Contains(result.ToString(), "'depends_on' must map string context names to string target references.");
     }
 
     [TestMethod]

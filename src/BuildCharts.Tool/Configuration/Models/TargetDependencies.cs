@@ -136,16 +136,16 @@ public static class TargetDependencies
             var contexts = config.Types.TryGetValue(type, out var typeDefinition)
                 ? new Dictionary<string, string>(typeDefinition.Contexts, StringComparer.Ordinal)
                 : new Dictionary<string, string>(StringComparer.Ordinal);
-            if (definition.With.TryGetValue("contexts", out var rawContexts))
+            var explicitContexts = definition.With.TryGetValue("contexts", out var rawContexts)
+                ? ReadContexts(rawContexts)
+                : new Dictionary<string, string>();
+            foreach (var (key, value) in explicitContexts)
             {
-                foreach (var (key, value) in ReadContexts(rawContexts))
-                {
-                    contexts[key] = value;
-                }
+                contexts[key] = value;
             }
             foreach (var (key, value) in definition.DependsOn)
             {
-                if (definition.With.TryGetValue("contexts", out var explicitContexts) && ReadContexts(explicitContexts).ContainsKey(key))
+                if (explicitContexts.ContainsKey(key))
                 {
                     throw Invalid($"Target '{source}' defines context '{key}' in both depends_on and contexts.");
                 }
