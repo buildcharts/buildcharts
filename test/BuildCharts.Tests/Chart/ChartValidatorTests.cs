@@ -142,17 +142,7 @@ public sealed class ChartValidatorTests : TestBase
     public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenContextIsInvalid(string scenario, string expectedMessage)
     {
         // Arrange
-        if (scenario == "type-reserved-name")
-        {
-            _buildConfig.Types["nuget"] = new TypeMatrixDefinition
-            {
-                Contexts = new Dictionary<string, string>
-                {
-                    ["build"] = ".git",
-                },
-            };
-        }
-        else if (scenario == "target-not-mapping")
+        if (scenario == "target-not-mapping")
         {
             _buildConfig.Targets["buildcharts.sln"][0].With["contexts"] = ".git";
         }

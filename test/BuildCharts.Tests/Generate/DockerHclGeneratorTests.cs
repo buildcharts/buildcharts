@@ -121,6 +121,23 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    public async Task GenerateAsync_ShouldEmitAllowInTarget()
+    {
+        // Arrange
+        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>
+        {
+            ["allow"] = new List<object> { "network.host" },
+        };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString();
+        StringAssert.Contains(hcl, "  allow = \"${item.allow}\"");
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitAllowInMatrix()
     {
         // Arrange
@@ -151,45 +168,6 @@ public sealed class DockerHclGeneratorTests : TestBase
         var hcl = result.ToString();
         StringAssert.Contains(hcl, "allow = [\"network.host\",\"security.insecure\"]");
         StringAssert.Contains(hcl, "allow = []");
-    }
-
-    [TestMethod]
-    public async Task GenerateAsync_ShouldEmitAllowInTarget()
-    {
-        // Arrange
-        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>
-        {
-            ["allow"] = new List<object> { "network.host" },
-        };
-
-        // Act
-        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
-
-        // Assert
-        var hcl = result.ToString();
-        StringAssert.Contains(hcl, "  allow = \"${item.allow}\"");
-    }
-
-    [TestMethod]
-    public async Task GenerateAsync_ShouldEmitArgsInMatrix()
-    {
-        // Arrange
-        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>
-        {
-            ["args"] = new Dictionary<object, object>
-            {
-                ["image"] = "mcr.microsoft.com/dotnet/sdk:10.0",
-                ["features"] = new List<object> { "aot", "trimmed" },
-            },
-        };
-
-        // Act
-        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
-
-        // Assert
-        var hcl = result.ToString();
-        StringAssert.Contains(hcl, "image = \"mcr.microsoft.com/dotnet/sdk:10.0\"");
-        StringAssert.Contains(hcl, "features = \"aot,trimmed\"");
     }
 
     [TestMethod]
@@ -224,6 +202,28 @@ public sealed class DockerHclGeneratorTests : TestBase
         StringAssert.Contains(hcl, "    BUILDCHARTS_TYPE = \"publish\"");
         StringAssert.Contains(hcl, "    IMAGE = \"${item.image}\"");
         StringAssert.Contains(hcl, "    RUNTIME = \"${runtime}\"");
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldEmitArgsInMatrix()
+    {
+        // Arrange
+        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>
+        {
+            ["args"] = new Dictionary<object, object>
+            {
+                ["image"] = "mcr.microsoft.com/dotnet/sdk:10.0",
+                ["features"] = new List<object> { "aot", "trimmed" },
+            },
+        };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString();
+        StringAssert.Contains(hcl, "image = \"mcr.microsoft.com/dotnet/sdk:10.0\"");
+        StringAssert.Contains(hcl, "features = \"aot,trimmed\"");
     }
 
     [TestMethod]
@@ -298,6 +298,39 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    public async Task GenerateAsync_ShouldEmitDockerfileInMatrix()
+    {
+        // Arrange
+        _buildConfig.Targets = new Dictionary<string, List<TargetDefinition>>
+        {
+            ["src/dotnet-krp/dotnet-krp.csproj"] =
+            [
+                new TargetDefinition
+                {
+                    Type = "publish",
+                    With = new Dictionary<string, object>
+                    {
+                        ["dockerfile"] = "./custom/Dockerfile",
+                    },
+                },
+                new TargetDefinition
+                {
+                    Type = "publish",
+                    With = new Dictionary<string, object>(),
+                },
+            ],
+        };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+        var hcl = result.ToString();
+
+        // Assert
+        StringAssert.Contains(hcl, "dockerfile = \"./custom/Dockerfile\"");
+        StringAssert.Contains(hcl, "dockerfile = \"./.buildcharts/dotnet-publish/Dockerfile\"");
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitDockerfileInlineInTarget()
     {
         // Arrange
@@ -330,39 +363,6 @@ public sealed class DockerHclGeneratorTests : TestBase
                 Directory.Delete(dockerfileDir, recursive: true);
             }
         }
-    }
-
-    [TestMethod]
-    public async Task GenerateAsync_ShouldEmitDockerfileInMatrix()
-    {
-        // Arrange
-        _buildConfig.Targets = new Dictionary<string, List<TargetDefinition>>
-        {
-            ["src/dotnet-krp/dotnet-krp.csproj"] =
-            [
-                new TargetDefinition
-                {
-                    Type = "publish",
-                    With = new Dictionary<string, object>
-                    {
-                        ["dockerfile"] = "./custom/Dockerfile",
-                    },
-                },
-                new TargetDefinition
-                {
-                    Type = "publish",
-                    With = new Dictionary<string, object>(),
-                },
-            ],
-        };
-
-        // Act
-        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
-        var hcl = result.ToString();
-
-        // Assert
-        StringAssert.Contains(hcl, "dockerfile = \"./custom/Dockerfile\"");
-        StringAssert.Contains(hcl, "dockerfile = \"./.buildcharts/dotnet-publish/Dockerfile\"");
     }
 
     [TestMethod]
@@ -521,6 +521,23 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    public async Task GenerateAsync_ShouldEmitTagsInTarget()
+    {
+        // Arrange
+        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>
+        {
+            ["tags"] = new List<object> { "repo/app:1.0.0" },
+        };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString();
+        StringAssert.Contains(hcl, "  tags = \"${item.tags}\"");
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitTagsInMatrix()
     {
         // Arrange
@@ -551,23 +568,6 @@ public sealed class DockerHclGeneratorTests : TestBase
         var hcl = result.ToString();
         StringAssert.Contains(hcl, "tags = [\"repo/app:1.0.0\",\"repo/app:latest\"]");
         StringAssert.Contains(hcl, "tags = []");
-    }
-
-    [TestMethod]
-    public async Task GenerateAsync_ShouldEmitTagsInTarget()
-    {
-        // Arrange
-        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>
-        {
-            ["tags"] = new List<object> { "repo/app:1.0.0" },
-        };
-
-        // Act
-        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
-
-        // Assert
-        var hcl = result.ToString();
-        StringAssert.Contains(hcl, "  tags = \"${item.tags}\"");
     }
 
     [TestMethod]

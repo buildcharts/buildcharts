@@ -21,12 +21,9 @@ public static class TargetDependencies
         var edges = targets.ToDictionary(target => target, _ => new List<Target>());
         foreach (var target in targets)
         {
-            if (target.Definition.Type != "build" && !target.Contexts.ContainsKey("build"))
+            if (builds.Count > 1 && target.Definition.Type != "build" && !target.Contexts.ContainsKey("build") && target.Definition.DependsOn.Count == 0 && !target.Contexts.Values.Any(value => value.StartsWith("target:", StringComparison.Ordinal)))
             {
-                if (builds.Count > 1 && target.Definition.DependsOn.Count == 0 && !target.Contexts.Values.Any(value => value.StartsWith("target:", StringComparison.Ordinal)))
-                {
-                    throw Invalid($"Target '{target.Source}' has ambiguous build wiring. Set depends_on.build or with.contexts.build explicitly.");
-                }
+                throw Invalid($"Target '{target.Source}' has ambiguous build wiring. Set depends_on.build or with.contexts.build explicitly.");
             }
             foreach (var (key, value) in target.Contexts.ToList())
             {
@@ -157,7 +154,7 @@ public static class TargetDependencies
         return targets;
     }
 
-    public static Dictionary<string, string> ReadContexts(object rawContexts)
+    private static Dictionary<string, string> ReadContexts(object rawContexts)
     {
         if (rawContexts is not IDictionary mapping)
         {
