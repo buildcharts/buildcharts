@@ -67,36 +67,36 @@ public class ChartManager
         await Parallel.ForEachAsync(charts, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount, charts.Count), CancellationToken = ct }, async (chart, cancellationToken) =>
         {
             var (chartReference, lockEntry) = chart;
-            if (lockEntry != null)
+            var digest = lockEntry?.Digest;
+            var repository = $"{chartReference.Registry}/{chartReference.RepositoryPath}";
+            var cachedBlobFilePath = string.Empty;
+            var cacheHit = lockEntry != null && TryGetBlobCacheForDigest($"{repository}@{digest}", _options.CachePath, out cachedBlobFilePath);
+            if (!cacheHit)
             {
-                var lockedDigestReference = $"{chartReference.Registry}/{chartReference.RepositoryPath}@{lockEntry.Digest}";
-                if (TryGetBlobCacheForDigest(lockedDigestReference, _options.CachePath, out var lockedCachedBlobFilePath))
+                digest = await _orasClient.GetManifestDigestAsync(chartReference, cancellationToken);
+                if (lockEntry != null && !string.Equals(lockEntry.Digest, digest, StringComparison.OrdinalIgnoreCase))
                 {
-                    await ExtractCachedArchiveAsync(chartReference, lockEntry.Digest, lockedCachedBlobFilePath, outputDir);
-                    results.Add((chartReference, lockEntry.Digest));
+                    Console.Error.WriteLine($"Digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: Chart.lock={lockEntry.Digest}, registry={digest}");
+                    Interlocked.Exchange(ref digestMismatches, 1);
                     return;
                 }
+                cacheHit = TryGetBlobCacheForDigest($"{repository}@{digest}", _options.CachePath, out cachedBlobFilePath);
             }
 
-            // Resolve registry digest to detect new digest and assume version immutability.
-            var digest = await _orasClient.GetManifestDigestAsync(chartReference, cancellationToken);
-            var digestReference = $"{chartReference.Registry}/{chartReference.RepositoryPath}@{digest}";
-
-            if (lockEntry != null && !string.Equals(lockEntry.Digest, digest, StringComparison.OrdinalIgnoreCase))
-            {
-                Console.Error.WriteLine($"Digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: Chart.lock={lockEntry.Digest}, registry={digest}");
-                Interlocked.Exchange(ref digestMismatches, 1);
-                return;
-            }
-
-            var cacheHit = TryGetBlobCacheForDigest(digestReference, _options.CachePath, out var cachedBlobFilePath);
             if (cacheHit)
             {
-                await ExtractCachedArchiveAsync(chartReference, digest, cachedBlobFilePath, outputDir);
+                Console.WriteLine($"Pulled: {chartReference.Registry}/{chartReference.RepositoryPath}:{chartReference.Tag} ({new FileInfo(cachedBlobFilePath).Length} bytes) (cached)");
+                Console.WriteLine($"Digest: {digest} (cached)");
+
+                // Untar the chart to output directory.
+                await using var tgzStream = File.OpenRead(cachedBlobFilePath);
+                await using var gzipStream = new GZipInputStream(tgzStream);
+                using var tarArchive = TarArchive.CreateInputTarArchive(gzipStream, Encoding.UTF8);
+                tarArchive.ExtractContents(outputDir);
             }
             else
             {
-                digest = await _orasClient.Pull(digestReference, untar: true, untarDir: outputDir, outputDir: _options.CachePath, ct: cancellationToken);
+                digest = await _orasClient.Pull($"{repository}@{digest}", untar: true, untarDir: outputDir, outputDir: _options.CachePath, ct: cancellationToken);
             }
 
             results.Add((chartReference, digest));
@@ -135,18 +135,6 @@ public class ChartManager
         }
 
         return true;
-    }
-
-    private static async Task ExtractCachedArchiveAsync(ChartReference chartReference, string digest, string cachedBlobFilePath, string outputDir)
-    {
-        Console.WriteLine($"Pulled: {chartReference.Registry}/{chartReference.RepositoryPath}:{chartReference.Tag} ({new FileInfo(cachedBlobFilePath).Length} bytes) (cached)");
-        Console.WriteLine($"Digest: {digest} (cached)");
-
-        // Untar the chart to output directory.
-        await using var tgzStream = File.OpenRead(cachedBlobFilePath);
-        await using var gzipStream = new GZipInputStream(tgzStream);
-        using var tarArchive = TarArchive.CreateInputTarArchive(gzipStream, Encoding.UTF8);
-        tarArchive.ExtractContents(outputDir);
     }
 
     private static ChartLockDependency FindChartLockDependencyForCache(ChartLock chartLock, ChartReference chartReference)
