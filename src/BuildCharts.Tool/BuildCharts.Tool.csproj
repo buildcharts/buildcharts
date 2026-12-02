@@ -44,6 +44,7 @@
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 		<PackageReference Include="OrasProject.Oras" />
+		<PackageReference Include="Semver" />
 		<PackageReference Include="SharpZipLib" />
 		<PackageReference Include="Testcontainers" />
 		<PackageReference Include="YamlDotNet" />

@@ -22,7 +22,7 @@ public readonly record struct ChartReference(string Original, string Registry, s
         string alias = null;
 
         var equalsIndex = working.IndexOf('=');
-        if (equalsIndex > 0 && !working.StartsWith("oci://", StringComparison.OrdinalIgnoreCase))
+        if (equalsIndex > 0 && equalsIndex < working.IndexOf('/') && !working.StartsWith("oci://", StringComparison.OrdinalIgnoreCase))
         {
             alias = working[..equalsIndex].Trim();
             working = working[(equalsIndex + 1)..].Trim();

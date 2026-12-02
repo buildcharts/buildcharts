@@ -96,6 +96,10 @@ dependencies:
     repository: oci://registry-1.docker.io/buildcharts
 ```
  
+Chart dependency versions accept Helm SemVer constraints such as `"~8.1.0"`, `">8.0.0"`, and `"8.0.*"`. Ranges select the highest matching stable version. Add a prerelease comparator such as `">=8.1.0-0 <8.2.0"` to include prereleases in that range.
+
+Run `buildcharts update` to resolve versions and write their versions and digests to `Chart.lock`. Normal builds reuse the locked versions. Resolution logs show both the requested constraint and selected version. OCI tags use `_` for SemVer build metadata, while constraints and lock entries retain `+`.
+
 3. Run `buildcharts generate` CLI to generate build using metadata and OCI charts from pipeline.
 
 ```yaml

@@ -127,7 +127,7 @@ public static class ChartValidator
                 continue;
             }
 
-            if (!string.Equals(lockEntry.Version, dependency.Version, StringComparison.OrdinalIgnoreCase))
+            if (!ChartVersionConstraint.Parse(dependency.Version).MatchesLockedVersion(lockEntry.Version))
             {
                 issues.Add($"Version mismatch for {dependency.Name}: Chart.yaml={dependency.Version}, Chart.lock={lockEntry.Version}");
             }

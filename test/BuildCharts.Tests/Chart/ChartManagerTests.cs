@@ -170,8 +170,11 @@ public class ChartManagerTests : TestBase
     }
 
     [TestMethod]
-    public async Task UpdateAsync_ShouldNotCallOras_WhenLockedCacheHit()
+    [DataRow("0.0.1")]
+    [DataRow("0.0.*")]
+    public async Task UpdateAsync_ShouldNotCallOras_WhenLockedCacheHit(string version)
     {
+        _chartConfig.Dependencies[0].Version = version;
         // Arrange
         var expectedCacheRoot = Path.Combine(_outputDir, "cache");
 

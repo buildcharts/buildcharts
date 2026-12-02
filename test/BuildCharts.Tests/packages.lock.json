@@ -535,6 +535,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[11.0.0, )",
           "Microsoft.Extensions.Hosting": "[10.0.3, )",
           "OrasProject.Oras": "[0.8.0, )",
+          "Semver": "[3.0.0, )",
           "SharpZipLib": "[1.4.2, )",
           "Testcontainers": "[4.16.0, )",
           "YamlDotNet": "[18.1.0, )"
@@ -623,6 +624,15 @@
         "dependencies": {
           "Microsoft.Extensions.Caching.Abstractions": "8.0.0",
           "Microsoft.Extensions.Caching.Memory": "8.0.1"
+        }
+      },
+      "Semver": {
+        "type": "CentralTransitive",
+        "requested": "[3.0.0, )",
+        "resolved": "3.0.0",
+        "contentHash": "9jZCicsVgTebqkAujRWtC9J1A5EQVlu0TVKHcgoCuv345ve5DYf4D1MjhKEnQjdRZo6x/vdv6QQrYFs7ilGzLA==",
+        "dependencies": {
+          "Microsoft.Extensions.Primitives": "5.0.1"
         }
       },
       "SharpZipLib": {

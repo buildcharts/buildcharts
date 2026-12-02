@@ -34,7 +34,7 @@ public class ChartManager
             return;
         }
 
-        var charts = new List<(ChartReference Reference, ChartLockDependency LockEntry)>();
+        var charts = new List<(ChartReference Reference, ChartLockDependency LockEntry, ChartVersionConstraint Constraint)>();
         foreach (var dependency in chartConfig.Dependencies)
         {
             ct.ThrowIfCancellationRequested();
@@ -51,22 +51,33 @@ public class ChartManager
                 throw new ArgumentException("Invalid chart reference");
             }
 
+            var constraint = ChartVersionConstraint.Parse(dependency.Version);
             var lockEntry = useLockFile && !updateChartLockFile
-                ? FindChartLockDependencyForCache(chartLock, chartReference)
+                ? FindChartLockDependencyForCache(chartLock, chartReference, constraint)
                 : null;
 
             if (lockEntry != null && string.IsNullOrWhiteSpace(lockEntry.Digest))
             {
                 throw new InvalidOperationException($"Chart.lock digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: the locked digest is empty. Run `buildcharts update` to refresh.");
             }
-            charts.Add((chartReference, lockEntry));
+            charts.Add((chartReference, lockEntry, constraint));
         }
 
         var results = new ConcurrentBag<(ChartReference, string)>();
         var digestMismatches = 0;
         await Parallel.ForEachAsync(charts, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount, charts.Count), CancellationToken = ct }, async (chart, cancellationToken) =>
         {
-            var (chartReference, lockEntry) = chart;
+            var (chartReference, lockEntry, constraint) = chart;
+            var requestedVersion = chartReference.Tag;
+            var resolvedVersion = lockEntry?.Version ?? constraint.ExactVersion;
+            if (resolvedVersion == null)
+            {
+                var tags = await _orasClient.ListTagsAsync(chartReference, cancellationToken);
+                resolvedVersion = constraint.SelectHighest(tags, requestedVersion);
+            }
+
+            chartReference = chartReference with { Tag = resolvedVersion };
+            Console.WriteLine($"Chart: {chartReference.ChartName} requested '{requestedVersion}', resolved '{resolvedVersion}'");
             if (lockEntry != null)
             {
                 var lockedDigestReference = $"{chartReference.Registry}/{chartReference.RepositoryPath}@{lockEntry.Digest}";
@@ -149,13 +160,13 @@ public class ChartManager
         tarArchive.ExtractContents(outputDir);
     }
 
-    private static ChartLockDependency FindChartLockDependencyForCache(ChartLock chartLock, ChartReference chartReference)
+    private static ChartLockDependency FindChartLockDependencyForCache(ChartLock chartLock, ChartReference chartReference, ChartVersionConstraint constraint)
     {
         var targetRepository = NormalizeRepository(chartReference.RepositoryFullPath);
         return chartLock.Dependencies
             .FirstOrDefault(x =>
                 string.Equals(x.Name, chartReference.ChartName, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(x.Version, chartReference.Tag, StringComparison.OrdinalIgnoreCase) &&
+                constraint.MatchesLockedVersion(x.Version) &&
                 string.Equals(NormalizeRepository(x.Repository), targetRepository, StringComparison.OrdinalIgnoreCase));
     }
 

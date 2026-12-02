@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -20,6 +21,35 @@ namespace BuildCharts.Tool.Oras;
 
 public class OrasClient : IOrasClient
 {
+    private readonly HttpClient _httpClient;
+
+    public OrasClient(HttpClient httpClient = null)
+    {
+        _httpClient = httpClient;
+    }
+
+    public async Task<IReadOnlyList<string>> ListTagsAsync(ChartReference chartReference, CancellationToken ct = default)
+    {
+        var client = new Client(_httpClient)
+        {
+            CredentialProvider = await DockerCredentialHelper.GetCredentialAsync(chartReference.Registry),
+            RealmValidator = CreateRealmValidator(),
+        };
+        var repository = new Repository(new RepositoryOptions
+        {
+            Client = client,
+            Reference = new Reference(chartReference.Registry, chartReference.RepositoryPath),
+        });
+        var tags = new List<string>();
+        // The SDK follows each OCI Link header, including relative next-page URLs.
+        await foreach (var tag in repository.ListTagsAsync(cancellationToken: ct))
+        {
+            tags.Add(tag);
+        }
+
+        return tags;
+    }
+
     public async Task<string> Pull(string reference, bool untar, string untarDir, string outputDir, CancellationToken ct = default)
     {
         if (!ChartReference.TryParse(reference, out var chartReference))
@@ -29,7 +59,7 @@ public class OrasClient : IOrasClient
 
         try
         {
-            var client = new Client
+            var client = new Client(_httpClient)
             {
                 CredentialProvider = await DockerCredentialHelper.GetCredentialAsync(chartReference.Registry),
                 RealmValidator = CreateRealmValidator(),
@@ -41,7 +71,7 @@ public class OrasClient : IOrasClient
                 Reference = new Reference(chartReference.Registry, chartReference.RepositoryPath),
             });
 
-            var manifestReference = chartReference.IsDigest ? chartReference.Digest : chartReference.Tag;
+            var manifestReference = chartReference.IsDigest ? chartReference.Digest : ChartVersionConstraint.ToRegistryTag(chartReference.Tag);
             var (manifestDescriptor, manifestStream) = await orasRepository.Manifests.FetchAsync(manifestReference, ct);
             
             using var manifestJson = await JsonDocument.ParseAsync(manifestStream, cancellationToken: ct);
@@ -93,7 +123,7 @@ public class OrasClient : IOrasClient
 
     public async Task<string> GetManifestDigestAsync(ChartReference chartReference, CancellationToken ct = default)
     {
-        var client = new Client
+        var client = new Client(_httpClient)
         {
             CredentialProvider = await DockerCredentialHelper.GetCredentialAsync(chartReference.Registry),
             RealmValidator = CreateRealmValidator(),
@@ -105,7 +135,7 @@ public class OrasClient : IOrasClient
             Reference = new Reference(chartReference.Registry, chartReference.RepositoryPath),
         });
 
-        var manifestReference = chartReference.IsDigest ? chartReference.Digest : chartReference.Tag;
+        var manifestReference = chartReference.IsDigest ? chartReference.Digest : ChartVersionConstraint.ToRegistryTag(chartReference.Tag);
         var (manifestDescriptor, manifestStream) = await orasRepository.Manifests.FetchAsync(manifestReference, ct);
         await manifestStream.DisposeAsync();
 
