@@ -55,10 +55,10 @@ public class DockerHclGenerator
         foreach (var targetGroup in groupedTargetsByType)
         {
             var type = targetGroup.Key;
-            var chartName = chartConfig.Dependencies.FirstOrDefault(d => string.Equals(d.Alias ?? d.Name, type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var chartDirectory = $"./.buildcharts/{chartName}";
+            var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => string.Equals(d.Alias, type, StringComparison.OrdinalIgnoreCase))?.Name;
+            var chartDirectory = $"./.buildcharts/{chartAlias}";
             var targets = targetGroup.Select(target => new TargetItem(target.Source, target.Definition, target.Name, ExtractArgs(target.Definition.With), target.Contexts)).ToList();
-            if (chartName != null && HasBundledFiles(chartDirectory))
+            if (chartAlias != null && HasBundledFiles(chartDirectory))
             {
                 foreach (var item in targets)
                 {
@@ -186,7 +186,7 @@ public class DockerHclGenerator
                     }
                     else
                     {
-                        sb.AppendLine($"        dockerfile = \"{chartDirectory}/Dockerfile\"");
+                        sb.AppendLine($"        dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
                     }
                 }
 
@@ -246,7 +246,7 @@ public class DockerHclGenerator
 
             if (useInlineDockerFile && !hasDockerfile)
             {
-                var dockerfilePath = $"{chartDirectory}/Dockerfile";
+                var dockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
                 if (!File.Exists(dockerfilePath))
                 {
                     throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}");
@@ -265,7 +265,7 @@ public class DockerHclGenerator
                 }
                 else
                 {
-                    sb.AppendLine($"  dockerfile = \"{chartDirectory}/Dockerfile\"");
+                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
                 }
             }
 
