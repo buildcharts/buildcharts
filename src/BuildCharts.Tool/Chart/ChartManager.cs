@@ -6,6 +6,7 @@ using ICSharpCode.SharpZipLib.Tar;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -33,15 +34,14 @@ public class ChartManager
             return;
         }
 
-        var results = new ConcurrentBag<(ChartReference, string)>();
-        var digestMismatches = 0;
-
-        await Parallel.ForEachAsync(chartConfig.Dependencies, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount, chartConfig.Dependencies.Count), CancellationToken = ct }, async (dependency, cancellationToken) =>
+        var charts = new List<(ChartReference Reference, ChartLockDependency LockEntry)>();
+        foreach (var dependency in chartConfig.Dependencies)
         {
+            ct.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(dependency.Repository) || string.IsNullOrWhiteSpace(dependency.Name) || string.IsNullOrWhiteSpace(dependency.Version))
             {
                 Console.WriteLine("  - Skipping dependency with missing repository, name, or version.");
-                return;
+                continue;
             }
 
             var reference = $"{dependency.Repository}/{dependency.Name}:{dependency.Version}";
@@ -51,22 +51,24 @@ public class ChartManager
                 throw new ArgumentException("Invalid chart reference");
             }
 
-            // Folder to cache charts digest.
-            Directory.CreateDirectory(_options.CachePath);
-
             var lockEntry = useLockFile && !updateChartLockFile
                 ? FindChartLockDependencyForCache(chartLock, chartReference)
                 : null;
 
+            if (lockEntry != null && string.IsNullOrWhiteSpace(lockEntry.Digest))
+            {
+                throw new InvalidOperationException($"Chart.lock digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: the locked digest is empty. Run `buildcharts update` to refresh.");
+            }
+            charts.Add((chartReference, lockEntry));
+        }
+
+        var results = new ConcurrentBag<(ChartReference, string)>();
+        var digestMismatches = 0;
+        await Parallel.ForEachAsync(charts, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount, charts.Count), CancellationToken = ct }, async (chart, cancellationToken) =>
+        {
+            var (chartReference, lockEntry) = chart;
             if (lockEntry != null)
             {
-                if (string.IsNullOrWhiteSpace(lockEntry.Digest))
-                {
-                    Console.Error.WriteLine($"Digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: Chart.lock=NULL");
-                    Interlocked.Exchange(ref digestMismatches, 1);
-                    return;
-                }
-
                 var lockedDigestReference = $"{chartReference.Registry}/{chartReference.RepositoryPath}@{lockEntry.Digest}";
                 if (TryGetBlobCacheForDigest(lockedDigestReference, _options.CachePath, out var lockedCachedBlobFilePath))
                 {

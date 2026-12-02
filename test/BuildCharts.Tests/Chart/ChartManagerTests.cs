@@ -293,16 +293,13 @@ public class ChartManagerTests : TestBase
     }
 
     [TestMethod]
-    public void UpdateAsync_ShouldThrowInvalidOperation_WhenLockDigestEmpty()
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow(" ")]
+    public async Task UpdateAsync_ShouldThrowInvalidOperation_WhenLockDigestEmpty(string digest)
     {
         // Arrange
-        var expectedCacheRoot = Path.Combine(_outputDir, "cache");
-
-        Fixture.Inject(Options.Create(new ChartOptions
-        {
-            CachePath = expectedCacheRoot,
-        }));
-
+        _chartConfig.Dependencies.Insert(0, new ChartDependency { Name = "other", Repository = "oci://registry.example/charts", Version = "1.0.0" });
         _chartLock.Dependencies =
         [
             new ChartLockDependency
@@ -310,13 +307,12 @@ public class ChartManagerTests : TestBase
                 Name = _chartName,
                 Version = "0.0.1",
                 Repository = $"oci://registry-1.docker.io/buildcharts/{_chartName}",
-                Digest = " ",
+                Digest = digest,
             },
         ];
 
         // Act
-        Action action = () => Sut.UpdateAsync(_chartConfig, _chartLock, outputDir: _outputDir, useLockFile: true, updateChartLockFile: false).GetAwaiter().GetResult();
-        var result = Assert.Throws<InvalidOperationException>(action);
+        var result = await Assert.ThrowsAsync<InvalidOperationException>(() => Sut.UpdateAsync(_chartConfig, _chartLock, outputDir: _outputDir, useLockFile: true, updateChartLockFile: false));
 
         // Assert
         StringAssert.Contains(result.Message, "digest mismatch");
