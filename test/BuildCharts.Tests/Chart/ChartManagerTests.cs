@@ -176,27 +176,7 @@ public class ChartManagerTests : TestBase
     {
         _chartConfig.Dependencies[0].Version = version;
         // Arrange
-        var expectedCacheRoot = Path.Combine(_outputDir, "cache");
-
-        Fixture.Inject(Options.Create(new ChartOptions
-        {
-            CachePath = expectedCacheRoot,
-        }));
-
-        _chartLock.Dependencies =
-        [
-            new ChartLockDependency
-            {
-                Name = _chartName,
-                Version = "0.0.1",
-                Repository = $"oci://registry-1.docker.io/buildcharts/{_chartName}",
-                Digest = _manifestDigest,
-            },
-        ];
-
-        ChartReference.TryParse($"registry-1.docker.io/buildcharts/{_chartName}@{_manifestDigest}", out var digestChartReference);
-        _cacheArchivePath = Path.Combine(expectedCacheRoot, digestChartReference.Filename);
-        CreateValidCachedChartArchive(_cacheArchivePath);
+        CacheLockedChart(_manifestDigest);
 
         // Act
         await Sut.UpdateAsync(_chartConfig, _chartLock, outputDir: _outputDir, useLockFile: true, updateChartLockFile: false);
@@ -303,16 +283,7 @@ public class ChartManagerTests : TestBase
     {
         // Arrange
         _chartConfig.Dependencies.Insert(0, new ChartDependency { Name = "other", Repository = "oci://registry.example/charts", Version = "1.0.0" });
-        _chartLock.Dependencies =
-        [
-            new ChartLockDependency
-            {
-                Name = _chartName,
-                Version = "0.0.1",
-                Repository = $"oci://registry-1.docker.io/buildcharts/{_chartName}",
-                Digest = digest,
-            },
-        ];
+        SetLockedDigest(digest);
 
         // Act
         var result = await Assert.ThrowsAsync<InvalidOperationException>(() => Sut.UpdateAsync(_chartConfig, _chartLock, outputDir: _outputDir, useLockFile: true, updateChartLockFile: false));
@@ -398,29 +369,7 @@ public class ChartManagerTests : TestBase
     public async Task UpdateAsync_ShouldUpdateLockDependency_WhenLockedCacheExists()
     {
         // Arrange
-        var expectedCacheRoot = Path.Combine(_outputDir, "cache");
-        var oldDigest = "sha256:oldoldoldoldoldoldoldoldoldoldoldoldoldoldoldoldoldoldoldoldold";
-
-        Fixture.Inject(Options.Create(new ChartOptions
-        {
-            CachePath = expectedCacheRoot,
-        }));
-
-        _chartLock.Dependencies =
-        [
-            new ChartLockDependency
-            {
-                Name = _chartName,
-                Version = "0.0.1",
-                Repository = $"oci://registry-1.docker.io/buildcharts/{_chartName}",
-                Digest = oldDigest,
-            },
-        ];
-
-        ChartReference.TryParse($"registry-1.docker.io/buildcharts/{_chartName}@{oldDigest}", out var oldDigestReference);
-        _cacheArchivePath = Path.Combine(expectedCacheRoot, oldDigestReference.Filename);
-        CreateValidCachedChartArchive(_cacheArchivePath);
-
+        var expectedCacheRoot = CacheLockedChart($"sha256:{new string('a', 64)}");
         var expectedDigestReference = $"registry-1.docker.io/buildcharts/{_chartName}@{_manifestDigest}";
 
         // Act
@@ -459,6 +408,27 @@ public class ChartManagerTests : TestBase
         OrasClientMock.Verify(x => x.GetManifestDigestAsync(It.IsAny<ChartReference>(), It.IsAny<CancellationToken>()), Times.Once);
         OrasClientMock.Verify(x => x.Pull(expectedDigestReference, true, _outputDir, expectedCacheRoot, It.IsAny<CancellationToken>()), Times.Once);
         OrasClientMock.VerifyNoOtherCalls();
+    }
+
+    private string CacheLockedChart(string digest)
+    {
+        SetLockedDigest(digest);
+        var cacheRoot = Path.Combine(_outputDir, "cache");
+        Fixture.Inject(Options.Create(new ChartOptions { CachePath = cacheRoot }));
+        ChartReference.TryParse($"registry-1.docker.io/buildcharts/{_chartName}@{digest}", out var reference);
+        CreateValidCachedChartArchive(Path.Combine(cacheRoot, reference.Filename));
+        return cacheRoot;
+    }
+
+    private void SetLockedDigest(string digest)
+    {
+        _chartLock.Dependencies.Add(new ChartLockDependency
+        {
+            Name = _chartName,
+            Version = "0.0.1",
+            Repository = $"oci://registry-1.docker.io/buildcharts/{_chartName}",
+            Digest = digest,
+        });
     }
 
     private static void CreateValidCachedChartArchive(string archivePath)
