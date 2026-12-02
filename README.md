@@ -98,6 +98,10 @@ dependencies:
  
 3. Run `buildcharts generate` CLI to generate build using metadata and OCI charts from pipeline.
 
+Targets can declare dependencies as a `depends_on` mapping from Docker context names to target source keys, for example `depends_on: { build: backend/App.sln, assets: frontend/package.json }`. The equivalent explicit context is `with.contexts: { build: 'target:backend/App.sln' }`. Generated Bake target names also work; references to multiple definitions or matrix variants must select a concrete Bake name. Target contexts override type contexts. Declaring the same target context in both `depends_on` and `with.contexts` is an error.
+
+Repositories may define zero, one, or multiple `build` targets. With exactly one, non-build targets inherit its `build` context unless they override it or are explicit upstream stages of that build. With multiple builds, dependent targets must wire their upstream targets explicitly. Unknown references and cycles fail validation. Every target uses the repository root as its primary Docker context.
+
 A chart that bundles build assets gets a reserved Docker context named `chartfiles`. Paths start at the extracted chart directory. For example, a chart Dockerfile can copy a bundled logger with `COPY --from=chartfiles /files/vsts-logger/ /vsts-logger/`. This works when the repository's `.dockerignore` excludes `.buildcharts`.
 
 ```yaml

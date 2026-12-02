@@ -136,39 +136,6 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
-    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenBuildTargetCountGreaterThanOne()
-    {
-        // Arrange
-        _buildConfig.Targets = new Dictionary<string, List<TargetDefinition>>
-        {
-            ["a.sln"] = [new TargetDefinition { Type = "build" }],
-            ["b.sln"] = [new TargetDefinition { Type = "build" }],
-        };
-
-        // Act
-        Action action = () => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig).GetAwaiter().GetResult();
-
-        // Assert
-        var result = Assert.Throws<InvalidOperationException>(action);
-        StringAssert.Contains(result.Message, "Only 1 build target is supported");
-    }
-
-    [TestMethod]
-    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenBuildTargetMissing()
-    {
-        // Arrange
-        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "test" }];
-
-        // Act
-        Action action = () => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig).GetAwaiter().GetResult();
-        var result = Assert.Throws<InvalidOperationException>(action);
-
-        // Assert
-        StringAssert.Contains(result.Message, "Missing build target");
-    }
-
-    [TestMethod]
-    [DataRow("type-reserved-name", "reserved")]
     [DataRow("target-invalid-name", "valid HCL identifier")]
     [DataRow("target-empty-value", "must not be empty")]
     [DataRow("target-not-mapping", "must be a mapping")]

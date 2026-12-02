@@ -11,10 +11,9 @@ namespace BuildCharts.Tool.Generate;
 
 public class DockerHclGenerator
 {
-    private readonly HashSet<string> _usedNames = [];
-
     public async Task<StringBuilder> GenerateAsync(BuildConfig buildConfig, ChartConfig chartConfig, bool useInlineDockerFile)
     {
+        var resolvedTargets = TargetDependencies.Resolve(buildConfig);
         var sb = new StringBuilder();
 
         // Emit variables block.
@@ -49,9 +48,8 @@ public class DockerHclGenerator
         sb.AppendLine("}\n");
 
         // Emit targets as matrix per type.
-        var groupedTargetsByType = buildConfig.Targets
-            .SelectMany(kvp => kvp.Value.Select(def => new { kvp.Key, def }))
-            .GroupBy(x => x.def.Type)
+        var groupedTargetsByType = resolvedTargets
+            .GroupBy(target => target.Definition.Type)
             .ToList();
 
         foreach (var targetGroup in groupedTargetsByType)
@@ -59,26 +57,24 @@ public class DockerHclGenerator
             var type = targetGroup.Key;
             var chartName = chartConfig.Dependencies.FirstOrDefault(d => string.Equals(d.Alias ?? d.Name, type, StringComparison.OrdinalIgnoreCase))?.Name;
             var chartDirectory = $"./.buildcharts/{chartName}";
-            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
-
-            var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type);
+            var targets = targetGroup.Select(target => new TargetItem(target.Source, target.Definition, target.Name, ExtractArgs(target.Definition.With), target.Contexts)).ToList();
             if (chartName != null && HasBundledFiles(chartDirectory))
             {
-                typeContexts.Add("chartfiles", chartDirectory);
+                foreach (var item in targets)
+                {
+                    item.Contexts.Add("chartfiles", chartDirectory);
+                }
             }
+            var typeMatrix = CollectTypeMatrix(buildConfig, type);
 
             var argKeys = CollectArgKeys(targets);
-            var contextKeys = CollectContextKeys(targets);
 
             var hasArgs = argKeys.Count > 0;
-            var hasContexts = contextKeys.Count > 0;
             var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
             var hasTypeMatrix = typeMatrix.Count > 0;
-            var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
 
             sb.AppendLine($"target \"{type}\" {{");
@@ -94,10 +90,7 @@ public class DockerHclGenerator
                 sb.AppendLine($"  name = \"${{item.name}}\"");
             }
 
-            if (type == "build")
-            {
-                sb.AppendLine("  context = \".\"");
-            }
+            sb.AppendLine("  context = \".\"");
 
             // Emit output.
             if (hasOutput)
@@ -126,7 +119,7 @@ public class DockerHclGenerator
 
             foreach (var item in targets)
             {
-                var targetName = CreateUniqueName(buildConfig, item.Key, type);
+                var targetName = item.Name;
 
                 sb.AppendLine("      {");
                 sb.AppendLine($"        name = \"{targetName}\",");
@@ -176,17 +169,13 @@ public class DockerHclGenerator
                     }
                 }
 
-                // Emit contexts in matrix.
-                if (hasContexts)
+                // Each item owns its complete context map, including type defaults.
+                sb.AppendLine("        contexts = {");
+                foreach (var (contextKey, contextValue) in item.Contexts.OrderBy(context => context.Key, StringComparer.Ordinal))
                 {
-                    sb.AppendLine("        contexts = {");
-                    foreach (var contextKey in contextKeys)
-                    {
-                        sb.AppendLine($"          {contextKey} = \"{Escape(FormatContextValue(item.Contexts, contextKey))}\"");
-                    }
-
-                    sb.AppendLine("        }");
+                    sb.AppendLine($"          {contextKey} = \"{Escape(contextValue)}\"");
                 }
+                sb.AppendLine("        }");
 
                 // Emit dockerfile in matrix.
                 if (hasDockerfile)
@@ -247,28 +236,7 @@ public class DockerHclGenerator
                 sb.AppendLine("  tags = \"${item.tags}\"");
             }
 
-            // Emit contexts.
-            sb.AppendLine("  contexts = {");
-            if (type != "build") // Target build cannot link to itself.
-            {
-                sb.AppendLine("    build = \"target:build\"");
-            }
-
-            if (hasContexts)
-            {
-                foreach (var contextKey in contextKeys)
-                {
-                    sb.AppendLine($"    {contextKey} = \"${{item.contexts.{contextKey}}}\"");
-                }
-            }
-            if (hasTypeContexts)
-            {
-                foreach (var (contextKey, contextValue) in typeContexts.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine($"    {contextKey} = \"{Escape(contextValue)}\"");
-                }
-            }
-            sb.AppendLine("  }");
+            sb.AppendLine("  contexts = item.contexts");
 
             // Emit allow.
             if (hasAllow)
@@ -328,30 +296,11 @@ public class DockerHclGenerator
             .ToList();
     }
 
-    private static List<string> CollectContextKeys(IEnumerable<TargetItem> targets)
-    {
-        return targets
-            .SelectMany(t => t.Contexts.Keys)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
     private static Dictionary<string, object> ExtractArgs(IReadOnlyDictionary<string, object> with)
     {
         if (with.TryGetValue("args", out var rawArgs) && rawArgs is Dictionary<object, object> args)
         {
             return args.ToDictionary(k => k.Key.ToString(), v => v.Value);
-        }
-
-        return [];
-    }
-
-    private static Dictionary<string, string> ExtractContexts(IReadOnlyDictionary<string, object> with)
-    {
-        if (with.TryGetValue("contexts", out var rawContexts) && rawContexts is Dictionary<object, object> contexts)
-        {
-            return contexts.ToDictionary(k => k.Key.ToString(), v => v.Value?.ToString() ?? string.Empty);
         }
 
         return [];
@@ -400,16 +349,6 @@ public class DockerHclGenerator
         return string.Join(",", items);
     }
 
-    private static string FormatContextValue(IReadOnlyDictionary<string, string> contexts, string key)
-    {
-        if (!contexts.TryGetValue(key, out var value) || value is null)
-        {
-            return string.Empty;
-        }
-
-        return value;
-    }
-
     private static string Escape(string value) =>
         value
             .Replace("\\", "\\\\")
@@ -439,48 +378,5 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type)
-    {
-        if (!buildConfig.Types.TryGetValue(type, out var typeContexts) || typeContexts?.Contexts == null)
-        {
-            return [];
-        }
-
-        return new Dictionary<string, string>(typeContexts.Contexts, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private string CreateUniqueName(BuildConfig buildConfig, string src, string type)
-    {
-        // Count how many targets share this type.
-        var totalOfType = buildConfig.Targets
-            .SelectMany(kvp => kvp.Value)
-            .Count(def => def.Type.Equals(type, StringComparison.OrdinalIgnoreCase));
-
-        // If there's only one, keep it short.
-        if (totalOfType == 1)
-        {
-            return type.ToLowerInvariant();
-        }
-
-        // Normalize src (remove extension and sanitize path).
-        var cleanSrc = src
-            .Replace("\\", "/") // normalize slashes
-            .TrimEnd('/')
-            .Replace("/", "-")
-            .Replace(".", "-");
-
-        var name = $"{type}__{cleanSrc}".ToLowerInvariant();
-
-        // Ensure uniqueness in case of collisions.
-        var originalName = name;
-        var counter = 1;
-
-        while (!_usedNames.Add(name))
-        {
-            name = $"{originalName}-{counter++}";
-        }
-
-        return name;
-    }
-    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts);
+    private record TargetItem(string Key, TargetDefinition Definition, string Name, Dictionary<string, object> Args, Dictionary<string, string> Contexts);
 }

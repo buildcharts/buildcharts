@@ -10,25 +10,8 @@ namespace BuildCharts.Tool.Chart;
 
 public static class ChartValidator
 {
-    private static readonly HashSet<string> _reservedContextNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "build",
-        "chartfiles",
-    };
-
     public static Task ValidateConfigAsync(BuildConfig buildConfig, ChartConfig chartConfig)
     {
-        var totalBuildTargets = buildConfig.Targets.SelectMany(x => x.Value).Count(x => x.Type == "build");
-        if (totalBuildTargets == 0)
-        {
-            throw new InvalidOperationException("Invalid build.yml - Missing build target.");
-        }
-
-        if (totalBuildTargets > 1)
-        {
-            throw new InvalidOperationException("Invalid build.yml - Only 1 build target is supported.");
-        }
-
         var supportedTypes = (chartConfig?.Dependencies ?? [])
             .Select(d => d.Alias ?? d.Name)
             .Where(a => !string.IsNullOrWhiteSpace(a))
@@ -67,6 +50,7 @@ public static class ChartValidator
             }
         }
 
+        TargetDependencies.Resolve(buildConfig);
         return Task.CompletedTask;
     }
 
@@ -199,7 +183,7 @@ public static class ChartValidator
                 throw new InvalidOperationException($"Invalid build.yml - {location} contains an empty context name.");
             }
 
-            if (_reservedContextNames.Contains(key))
+            if (string.Equals(key, "chartfiles", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException($"Invalid build.yml - {location}.{key} is reserved.");
             }

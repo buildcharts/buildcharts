@@ -19,6 +19,8 @@ public class VariableDefinition
 public class TargetDefinition
 {
     public string Type { get; set; }
+    [YamlDotNet.Serialization.YamlMember(Alias = "depends_on", ApplyNamingConventions = false)]
+    public Dictionary<string, string> DependsOn { get; set; } = [];
     public Dictionary<string, object> With { get; set; } = new();
 }
 

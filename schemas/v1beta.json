@@ -94,6 +94,7 @@
             }
           ]
         },
+        "depends_on": { "$ref": "#/$defs/contextMap" },
         "with": {
           "type": "object",
           "additionalProperties": true,

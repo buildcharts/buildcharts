@@ -49,8 +49,7 @@ public class TargetTypeDefinitionYamlTypeConverter : IYamlTypeConverter
                 }
                 else
                 {
-                    var item = (TargetDefinition)deserialize(typeof(TargetDefinition));
-                    list.Add(item);
+                    list.AddRange((List<TargetDefinition>)ReadYaml(parser, type, deserialize));
                 }
             }
 
@@ -76,10 +75,19 @@ public class TargetTypeDefinitionYamlTypeConverter : IYamlTypeConverter
                     ? dict.ToDictionary(k => k.Key.ToString(), v => v.Value)
                     : new Dictionary<string, object>();
 
+                var dependsOn = raw.TryGetValue("depends_on", out var dependencies) && dependencies is Dictionary<object, object> dependencyMap
+                    ? dependencyMap.ToDictionary(k => k.Key.ToString(), v => v.Value?.ToString() ?? string.Empty)
+                    : new Dictionary<string, string>();
+                if (raw.ContainsKey("depends_on") && dependencies is not Dictionary<object, object>)
+                {
+                    throw new YamlException("'depends_on' must be a mapping of context names to targets.");
+                }
+
                 var items = types.Select(t => new TargetDefinition
                 {
                     Type = t,
                     With = new Dictionary<string, object>(with),
+                    DependsOn = new Dictionary<string, string>(dependsOn),
                 }).ToList();
 
                 return items;
