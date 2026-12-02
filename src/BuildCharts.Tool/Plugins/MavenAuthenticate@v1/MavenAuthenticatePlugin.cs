@@ -153,9 +153,10 @@ public class MavenAuthenticatePlugin : IBuildChartsPlugin
 
         if (!File.Exists(secretPath))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(secretPath));
-            File.Copy(workingFile, secretPath);
+            SecretFileHelper.Copy(workingFile, secretPath);
         }
+
+        SecretFileHelper.RestrictPermissions(secretPath);
 
         BakeHclHelper.AddSecret(hclStringBuilder, "type=file,id=settings.xml,src=.buildcharts/secrets/settings.xml");
         return Task.CompletedTask;
@@ -167,7 +168,7 @@ public class MavenAuthenticatePlugin : IBuildChartsPlugin
         var filePath = Path.Combine(folder, key);
 
         Directory.CreateDirectory(folder);
-        File.WriteAllText(filePath, value);
+        SecretFileHelper.WriteAllText(filePath, value);
 
         Console.WriteLine($"Successfully created file '{filePath}'");
     }

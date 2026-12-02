@@ -124,7 +124,7 @@ public sealed class MavenAuthenticatePluginTests : TestBase
         StringAssert.Contains(hcl.ToString(), "type=file,id=settings.xml,src=.buildcharts/secrets/settings.xml");
         if (!OperatingSystem.IsWindows())
         {
-            Assert.AreEqual(File.GetUnixFileMode(settingsPath), File.GetUnixFileMode(SECRET_PATH));
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(SECRET_PATH));
         }
     }
 
