@@ -62,15 +62,10 @@ public sealed class ChartVersionConstraint
         return new ChartVersionConstraint(groups, exact);
     }
 
-    public bool Matches(string version)
-    {
-        if (!TryParseVersion(version, out var parsed))
-        {
-            return false;
-        }
+    public bool Matches(string version) => TryParseVersion(version, out var parsed) && Matches(parsed);
 
-        return _groups.Any(group => (!parsed.IsPrerelease || group.Any(c => c.Version.IsPrerelease)) && group.All(c => c.Matches(parsed)));
-    }
+    private bool Matches(SemVersion version) => _groups.Any(group =>
+        (!version.IsPrerelease || group.Any(c => c.Version.IsPrerelease)) && group.All(c => c.Matches(version)));
 
     public bool MatchesLockedVersion(string version) => ExactVersion != null
         ? string.Equals(ExactVersion, version, StringComparison.Ordinal)
@@ -79,9 +74,8 @@ public sealed class ChartVersionConstraint
     public string SelectHighest(IEnumerable<string> registryTags, string constraint)
     {
         var result = registryTags.Select(FromRegistryTag)
-            .Where(version => SemVersion.TryParse(version, SemVersionStyles.Strict, out _))
-            .Where(Matches)
-            .Select(version => (Version: version, Parsed: SemVersion.Parse(version, SemVersionStyles.Strict)))
+            .Select(version => (Version: version, Parsed: SemVersion.TryParse(version, SemVersionStyles.Strict, out var parsed) ? parsed : null))
+            .Where(x => x.Parsed != null && Matches(x.Parsed))
             .OrderByDescending(x => x.Parsed, SemVersion.PrecedenceComparer)
             .ThenBy(x => x.Version, StringComparer.Ordinal)
             .FirstOrDefault();
