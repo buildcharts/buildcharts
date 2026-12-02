@@ -112,8 +112,6 @@ public class NuGetAuthenticatePlugin : IBuildChartsPlugin
 
     public Task OnAfterGenerateAsync(BuildConfig buildConfig, ChartConfig cartConfig, StringBuilder hclStringBuilder, CancellationToken ct)
     {
-        SecretFileHelper.RestrictPermissions(Path.Combine(".buildcharts", "secrets", "ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS"));
-        SecretFileHelper.RestrictPermissions(Path.Combine(".buildcharts", "secrets", "ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN"));
         BakeHclHelper.AddSecret(hclStringBuilder, "type=file,id=ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS,src=.buildcharts/secrets/ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS");
         BakeHclHelper.AddSecret(hclStringBuilder, "type=file,id=ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN,src=.buildcharts/secrets/ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN");
         return Task.CompletedTask;
@@ -190,7 +188,6 @@ public class NuGetAuthenticatePlugin : IBuildChartsPlugin
         var folder = Path.Combine(Directory.GetCurrentDirectory(), ".buildcharts", "secrets");
         var filePath = Path.Combine(folder, key);
 
-        Directory.CreateDirectory(folder);
         SecretFileHelper.WriteAllText(filePath, value);
 
         Console.WriteLine($"Successfully created file '{Path.GetRelativePath(Directory.GetCurrentDirectory(), filePath)}'");

@@ -101,6 +101,10 @@ public sealed class NpmAuthenticatePluginTests : TestBase
     public async Task OnAfterGenerateAsync_ShouldCopyOriginalConfig(string workingFile, string content)
     {
         File.WriteAllText(workingFile, content, new UTF8Encoding(true));
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(workingFile, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+        }
         Environment.SetEnvironmentVariable("NPM_AUTHENTICATE_WORKING_FILE", workingFile);
         var original = await File.ReadAllBytesAsync(workingFile);
         await Sut.OnBeforeGenerateAsync(new BuildConfig(), default);
@@ -112,6 +116,10 @@ public sealed class NpmAuthenticatePluginTests : TestBase
         CollectionAssert.AreEqual(original, result);
         CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(workingFile));
         StringAssert.Contains(hcl.ToString(), "id=npmrc,src=.buildcharts/secrets/npmrc");
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(".buildcharts/secrets/npmrc"));
+        }
     }
 
     [TestMethod]
@@ -397,6 +405,10 @@ public sealed class NpmAuthenticatePluginTests : TestBase
         }
         Assert.AreEqual(2, result.Split(":_password=").Length - 1);
         Assert.IsFalse(result.Contains("job-token", StringComparison.Ordinal));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(".buildcharts/secrets/npmrc"));
+        }
     }
 
     private static string Endpoints(string endpoint, string password, string username = "buildcharts") => JsonSerializer.Serialize(new { endpointCredentials = new[] { new { endpoint, username, password } } });

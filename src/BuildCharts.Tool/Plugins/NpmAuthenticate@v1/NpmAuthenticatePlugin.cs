@@ -118,8 +118,6 @@ public class NpmAuthenticatePlugin : IBuildChartsPlugin
             SecretFileHelper.Copy(workingFile, secretPath);
         }
 
-        SecretFileHelper.RestrictPermissions(secretPath);
-
         BakeHclHelper.AddSecret(hclStringBuilder, "type=file,id=npmrc,src=.buildcharts/secrets/npmrc");
         return Task.CompletedTask;
     }
@@ -129,7 +127,6 @@ public class NpmAuthenticatePlugin : IBuildChartsPlugin
         var folder = Path.Combine(Directory.GetCurrentDirectory(), ".buildcharts", "secrets");
         var filePath = Path.Combine(folder, key);
 
-        Directory.CreateDirectory(folder);
         SecretFileHelper.WriteAllText(filePath, value);
 
         Console.WriteLine($"Successfully created file '{Path.GetRelativePath(Directory.GetCurrentDirectory(), filePath)}'");

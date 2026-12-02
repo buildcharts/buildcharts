@@ -156,8 +156,6 @@ public class MavenAuthenticatePlugin : IBuildChartsPlugin
             SecretFileHelper.Copy(workingFile, secretPath);
         }
 
-        SecretFileHelper.RestrictPermissions(secretPath);
-
         BakeHclHelper.AddSecret(hclStringBuilder, "type=file,id=settings.xml,src=.buildcharts/secrets/settings.xml");
         return Task.CompletedTask;
     }
@@ -167,7 +165,6 @@ public class MavenAuthenticatePlugin : IBuildChartsPlugin
         var folder = Path.Combine(".buildcharts", "secrets");
         var filePath = Path.Combine(folder, key);
 
-        Directory.CreateDirectory(folder);
         SecretFileHelper.WriteAllText(filePath, value);
 
         Console.WriteLine($"Successfully created file '{filePath}'");

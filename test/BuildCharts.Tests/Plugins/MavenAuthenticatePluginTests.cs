@@ -417,5 +417,9 @@ public sealed class MavenAuthenticatePluginTests : TestBase
         Assert.AreEqual(FEED_ID, (string)server.Element(ns + "id"));
         Assert.AreEqual(JOB_TOKEN, (string)server.Element(ns + "password"));
         Assert.IsFalse(Directory.Exists(".buildcharts/plugins"));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(SECRET_PATH));
+        }
     }
 }
