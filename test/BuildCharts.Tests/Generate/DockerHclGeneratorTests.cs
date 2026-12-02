@@ -46,6 +46,52 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public async Task GenerateAsync_ShouldBindBundledChartFiles(bool inline, bool customDockerfile)
+    {
+        var publishChart = $"publish-{Guid.NewGuid():N}";
+        var buildChart = $"build-{Guid.NewGuid():N}";
+        var publishDirectory = $"./.buildcharts/{publishChart}";
+        var buildDirectory = $"./.buildcharts/{buildChart}";
+        _chartConfig.Dependencies[0].Name = publishChart;
+        _chartConfig.Dependencies.Add(new ChartDependency { Name = buildChart, Alias = "build" });
+        _buildConfig.Targets["app.sln"] = [new TargetDefinition { Type = "build" }];
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Contexts = { ["git"] = ".git" } };
+        var with = _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With;
+        with["contexts"] = new Dictionary<object, object> { ["assets"] = "./assets" };
+        if (customDockerfile)
+        {
+            with["dockerfile"] = "Dockerfile.custom";
+        }
+
+        Directory.CreateDirectory(Path.Combine(publishDirectory, "files", "tools"));
+        Directory.CreateDirectory(buildDirectory);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(publishDirectory, "Dockerfile"), "FROM scratch AS publish");
+            await File.WriteAllTextAsync(Path.Combine(publishDirectory, "files", "tools", "logger"), "logger");
+            await File.WriteAllTextAsync(Path.Combine(buildDirectory, "Dockerfile"), "FROM scratch AS build");
+            await File.WriteAllTextAsync(Path.Combine(buildDirectory, "compile.sh"), "echo build");
+
+            var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, inline);
+
+            var targets = result.ToString().Split("target \"build\" {");
+            Assert.HasCount(2, targets);
+            StringAssert.Contains(targets[0], $"chartfiles = \"{publishDirectory}\"");
+            StringAssert.Contains(targets[1], $"chartfiles = \"{buildDirectory}\"");
+            StringAssert.Contains(targets[0], "git = \".git\"");
+            StringAssert.Contains(targets[0], "assets = \"./assets\"");
+        }
+        finally
+        {
+            Directory.Delete(publishDirectory, recursive: true);
+            Directory.Delete(buildDirectory, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitAllMatrixAxesInSortedOrder()
     {
         // Arrange
@@ -606,6 +652,30 @@ public sealed class DockerHclGeneratorTests : TestBase
         var hcl = result.ToString();
         StringAssert.Contains(hcl, "  contexts = {");
         Assert.IsFalse(hcl.Contains("    build = \"target:build\"", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldOmitChartContextWithoutBundledFiles()
+    {
+        var chartName = $"publish-{Guid.NewGuid():N}";
+        var directory = $"./.buildcharts/{chartName}";
+        _chartConfig.Dependencies[0].Name = chartName;
+        Directory.CreateDirectory(Path.Combine(directory, "files"));
+        Directory.CreateDirectory(Path.Combine(directory, "templates"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "Dockerfile"), "FROM scratch AS publish");
+            await File.WriteAllTextAsync(Path.Combine(directory, "Chart.yaml"), $"name: {chartName}");
+            await File.WriteAllTextAsync(Path.Combine(directory, "templates", "pod.yaml"), "kind: Pod");
+
+            var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+            Assert.DoesNotContain("chartfiles", result.ToString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [TestMethod]

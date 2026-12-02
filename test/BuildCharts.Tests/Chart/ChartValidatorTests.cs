@@ -74,6 +74,25 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(true, "chartfiles")]
+    [DataRow(false, "ChartFiles")]
+    public async Task ValidateConfigAsync_ShouldRejectChartFilesOverride(bool onType, string key)
+    {
+        if (onType)
+        {
+            _buildConfig.Types["build"] = new TypeMatrixDefinition { Contexts = { [key] = "." } };
+        }
+        else
+        {
+            _buildConfig.Targets["buildcharts.sln"][0].With["contexts"] = new Dictionary<object, object> { [key] = "." };
+        }
+
+        var result = await Assert.ThrowsAsync<InvalidOperationException>(() => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig));
+
+        StringAssert.Contains(result.Message, $"{key} is reserved");
+    }
+
+    [TestMethod]
     public async Task ValidateConfigAsync_ShouldSucceed_WhenSingleBuildTargetAndKnownTypes()
     {
         // Arrange

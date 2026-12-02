@@ -57,11 +57,16 @@ public class DockerHclGenerator
         foreach (var targetGroup in groupedTargetsByType)
         {
             var type = targetGroup.Key;
-            var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
+            var chartName = chartConfig.Dependencies.FirstOrDefault(d => string.Equals(d.Alias ?? d.Name, type, StringComparison.OrdinalIgnoreCase))?.Name;
+            var chartDirectory = $"./.buildcharts/{chartName}";
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type);
+            if (chartName != null && HasBundledFiles(chartDirectory))
+            {
+                typeContexts.Add("chartfiles", chartDirectory);
+            }
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -192,7 +197,7 @@ public class DockerHclGenerator
                     }
                     else
                     {
-                        sb.AppendLine($"        dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
+                        sb.AppendLine($"        dockerfile = \"{chartDirectory}/Dockerfile\"");
                     }
                 }
 
@@ -273,7 +278,7 @@ public class DockerHclGenerator
 
             if (useInlineDockerFile && !hasDockerfile)
             {
-                var dockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
+                var dockerfilePath = $"{chartDirectory}/Dockerfile";
                 if (!File.Exists(dockerfilePath))
                 {
                     throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}");
@@ -292,7 +297,7 @@ public class DockerHclGenerator
                 }
                 else
                 {
-                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
+                    sb.AppendLine($"  dockerfile = \"{chartDirectory}/Dockerfile\"");
                 }
             }
 
@@ -304,6 +309,14 @@ public class DockerHclGenerator
         sb.AppendLine("}");
 
         return sb;
+    }
+
+    private static bool HasBundledFiles(string directory)
+    {
+        return Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(directory, path).Replace('\\', '/'))
+            .Any(path => path is not ("Dockerfile" or "Chart.yaml" or "Chart.lock" or "values.yaml" or "values.schema.json" or ".helmignore" or ".dockerignore")
+                && !path.StartsWith("templates/", StringComparison.Ordinal) && !path.StartsWith("charts/", StringComparison.Ordinal));
     }
 
     private static List<string> CollectArgKeys(IEnumerable<TargetItem> targets)

@@ -98,6 +98,8 @@ dependencies:
  
 3. Run `buildcharts generate` CLI to generate build using metadata and OCI charts from pipeline.
 
+A chart that bundles build assets gets a reserved Docker context named `chartfiles`. Paths start at the extracted chart directory. For example, a chart Dockerfile can copy a bundled logger with `COPY --from=chartfiles /files/vsts-logger/ /vsts-logger/`. This works when the repository's `.dockerignore` excludes `.buildcharts`.
+
 ```yaml
 name: CI
 

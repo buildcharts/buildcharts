@@ -13,6 +13,7 @@ public static class ChartValidator
     private static readonly HashSet<string> _reservedContextNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "build",
+        "chartfiles",
     };
 
     public static Task ValidateConfigAsync(BuildConfig buildConfig, ChartConfig chartConfig)
@@ -29,7 +30,7 @@ public static class ChartValidator
         }
 
         var supportedTypes = (chartConfig?.Dependencies ?? [])
-            .Select(d => d.Alias)
+            .Select(d => d.Alias ?? d.Name)
             .Where(a => !string.IsNullOrWhiteSpace(a))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
