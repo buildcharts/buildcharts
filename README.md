@@ -59,10 +59,6 @@ targets:
 
   test/BuildCharts.Tests/BuildCharts.Tests.csproj:
     type: test
-    with:
-      dockerfile: Dockerfile.test
-      secrets:
-        - type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG
 
   test/BuildCharts.Tests1/BuildCharts.Tests1.csproj:
     type: test
@@ -133,10 +129,7 @@ jobs:
         env:
           VERSION: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
-          DOCKER_AUTH_CONFIG: ${{ secrets.REGISTRY_AUTH_JSON }}
 ```
-
-In `Dockerfile.test`, add `--mount=type=secret,id=docker_auth,env=DOCKER_AUTH_CONFIG,required=true` to the `RUN` that executes `dotnet test`. For a file source, use a descriptor such as `type=file,id=license,src=.secrets/license`. [Build metadata reference](https://buildcharts.dev/core-features/metadata)
 
 ### Results
 - Running `buildcharts generate` inspects build metadata in `build.yml` and produces a Docker Bake configuration file: `docker-bake.hcl`.
