@@ -487,6 +487,7 @@ public class DockerHclGenerator
 
         return name;
     }
+
     private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
     {
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
