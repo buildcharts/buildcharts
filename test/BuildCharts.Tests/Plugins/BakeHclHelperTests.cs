@@ -1,3 +1,7 @@
+using AutoFixture;
+using BuildCharts.Tool.Configuration;
+using BuildCharts.Tool.Configuration.Models;
+using BuildCharts.Tool.Generate;
 using BuildCharts.Tool.Plugins.Helpers;
 using BuildCharts.Tool.Plugins.NuGetAuthenticate_v1;
 using System.Text;
@@ -198,5 +202,30 @@ public sealed class BakeHclHelperTests : TestBase
         Assert.AreEqual(1, result.Split("id=custom").Length - 1);
         Assert.AreEqual(1, result.Split("id=ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS,").Length - 1);
         Assert.AreEqual(1, result.Split("id=ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN,").Length - 1);
+    }
+
+    [TestMethod]
+    public async Task OnAfterGenerateAsync_ShouldPreserveTargetSecrets()
+    {
+        // Arrange
+        var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
+            targets:
+              integration:
+                type: test
+                with:
+                  secrets: ["id=docker_auth,type=env,source=DOCKER_AUTH_CONFIG"]
+            """);
+        var chartConfig = new ChartConfig { Dependencies = [] };
+        var hcl = await Fixture.Freeze<DockerHclGenerator>().GenerateAsync(buildConfig, chartConfig, useInlineDockerFile: false);
+        var plugin = Fixture.Freeze<NuGetAuthenticatePlugin>();
+
+        // Act
+        await plugin.OnAfterGenerateAsync(buildConfig, chartConfig, hcl, default);
+
+        // Assert
+        var blocks = hcl.ToString().Split("target \"test\" {");
+        StringAssert.Contains(blocks[0], "type=file,id=ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN,");
+        Assert.DoesNotContain("docker_auth", blocks[0]);
+        StringAssert.Contains(blocks[1], "id=docker_auth,type=env,source=DOCKER_AUTH_CONFIG");
     }
 }

@@ -72,6 +72,7 @@ public class DockerHclGenerator
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
+            var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
@@ -115,6 +116,11 @@ public class DockerHclGenerator
                 sb.AppendLine("  ]");
             }
 
+            if (hasSecrets)
+            {
+                sb.AppendLine("  secret = item[\"with.secrets\"]");
+            }
+
             // Emit targets in type matrix.
             sb.AppendLine("  matrix = {");
             sb.AppendLine("    item = [");
@@ -126,6 +132,11 @@ public class DockerHclGenerator
                 sb.AppendLine("      {");
                 sb.AppendLine($"        name = \"{targetName}\",");
                 sb.AppendLine($"        src  = \"{item.Key}\"");
+
+                if (hasSecrets)
+                {
+                    sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", item.Secrets.Select(QuoteLiteral))}]");
+                }
 
                 // Emit output in matrix.
                 if (hasOutput)
@@ -397,10 +408,17 @@ public class DockerHclGenerator
         return value;
     }
 
-    private static string Escape(string value) =>
-        value
+    private static string QuoteLiteral(string value)
+    {
+        return "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
+    }
+
+    private static string Escape(string value)
+    {
+        return value
             .Replace("\\", "\\\\")
             .Replace("\"", "\\\"");
+    }
 
     private static Dictionary<string, List<string>> CollectTypeMatrix(BuildConfig buildConfig, string type)
     {
@@ -469,5 +487,11 @@ public class DockerHclGenerator
 
         return name;
     }
-    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts);
+
+    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
+    {
+        public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
+            ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
+            : [];
+    }
 }
