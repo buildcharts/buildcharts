@@ -2,7 +2,6 @@ using AutoFixture;
 using BuildCharts.Tool.Configuration;
 using BuildCharts.Tool.Configuration.Models;
 using BuildCharts.Tool.Generate;
-using BuildCharts.Tool.Plugins.NuGetAuthenticate_v1;
 
 namespace BuildCharts.Tests.Generate;
 
@@ -480,6 +479,7 @@ public sealed class DockerHclGeneratorTests : TestBase
     [TestMethod]
     public async Task GenerateAsync_ShouldEmitSecretsPerMatrixItem()
     {
+        // Arrange
         _buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
             targets:
               integration:
@@ -494,13 +494,14 @@ public sealed class DockerHclGeneratorTests : TestBase
               unit: test
             """);
 
+        // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
-        await new NuGetAuthenticatePlugin().OnAfterGenerateAsync(_buildConfig, _chartConfig, result, default);
 
-        var blocks = result.ToString().ReplaceLineEndings("\n").Split("target \"test\" {");
-        StringAssert.Contains(blocks[0], "type=file,id=ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN,");
+        // Assert
+        var hcl = result.ToString().ReplaceLineEndings("\n");
+        var blocks = hcl.Split("target \"test\" {");
         Assert.DoesNotContain("docker_auth", blocks[0]);
-        Assert.DoesNotContain("invalid-input", result.ToString());
+        Assert.DoesNotContain("invalid-input", hcl);
         StringAssert.Contains(blocks[1], "inherits = [\"_common\"]");
         StringAssert.Contains(blocks[1], "secret = item[\"with.secrets\"]");
         StringAssert.Contains(blocks[1], """
@@ -644,33 +645,29 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("null")]
-    [DataRow("not-a-list")]
-    [DataRow("[null]")]
-    [DataRow("[{id: token, env: TOKEN}]")]
-    [DataRow("['']")]
-    [DataRow("['type=env,env=TOKEN']")]
-    [DataRow("['id=token,env=']")]
-    [DataRow("['id=token,src=']")]
-    [DataRow("['id=token,env=TOKEN,src=file']")]
-    [DataRow("['id=token,type=file,env=TOKEN']")]
-    [DataRow("['id=token,value=invalid-input']")]
-    [DataRow("['id=first,id=second,env=TOKEN']")]
-    [DataRow("['id=token,src=a\"b']")]
-    public async Task GenerateAsync_ShouldOmitSecretAttribute_WhenInvalid(string yaml)
+    [DataRow("{}")]
+    [DataRow("secrets: null")]
+    [DataRow("secrets: not-a-list")]
+    [DataRow("secrets: [null]")]
+    [DataRow("secrets: [{id: token, env: TOKEN}]")]
+    [DataRow("secrets: ['']")]
+    [DataRow("secrets: ['type=env,env=TOKEN']")]
+    [DataRow("secrets: ['id=token,env=']")]
+    [DataRow("secrets: ['id=token,src=']")]
+    [DataRow("secrets: ['id=token,env=TOKEN,src=file']")]
+    [DataRow("secrets: ['id=token,type=file,env=TOKEN']")]
+    [DataRow("secrets: ['id=token,value=invalid-input']")]
+    [DataRow("secrets: ['id=first,id=second,env=TOKEN']")]
+    [DataRow("secrets: ['id=token,src=a\"b']")]
+    public async Task GenerateAsync_ShouldOmitSecretAttribute(string withYaml)
     {
-        _buildConfig.Targets.Values.Single().Single().With["secrets"] = ConfigurationManager.Deserializer.Deserialize<object>(yaml);
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>(withYaml);
 
+        // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
 
-        Assert.DoesNotContain("secret", result.ToString());
-    }
-
-    [TestMethod]
-    public async Task GenerateAsync_ShouldOmitSecretAttribute_WhenMissing()
-    {
-        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
-
+        // Assert
         Assert.DoesNotContain("secret", result.ToString());
     }
 

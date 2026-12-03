@@ -411,38 +411,62 @@ public class DockerHclGenerator
 
     private static bool IsSecretDescriptor(string descriptor)
     {
-        // Bake uses CSV fields, so a quoted file source may contain commas.
+        var options = ReadSecretOptions(descriptor);
+        if (!options.TryGetValue("id", out var id) || !Regex.IsMatch(id, @"^[A-Za-z0-9_.-]+$"))
+        {
+            return false;
+        }
+
+        var type = options.GetValueOrDefault("type");
+        var source = options.GetValueOrDefault("src");
+        if (options.TryGetValue("env", out var variableName))
+        {
+            return source == null && (type is null or "env") && IsEnvironmentVariableName(variableName);
+        }
+
+        // With type=env, Bake reads src as a variable name. Otherwise src names a file.
+        if (type == "env")
+        {
+            return IsEnvironmentVariableName(source);
+        }
+        return (type is null or "file") && !string.IsNullOrWhiteSpace(source);
+    }
+
+    private static bool IsEnvironmentVariableName(string name)
+    {
+        return name != null && Regex.IsMatch(name, @"^[A-Za-z_][A-Za-z0-9_]*$");
+    }
+
+    private static Dictionary<string, string> ReadSecretOptions(string descriptor)
+    {
+        // Match whole CSV fields so a quoted path such as "src=files/a,b" stays together.
         const string csvField = """
             [^",]+|"(?:[^"]|"")*"
             """;
         var fields = Regex.Matches(descriptor, csvField).Select(match => match.Value).ToArray();
-        if (fields.Length is < 2 or > 3 || descriptor.Any(char.IsControl) || string.Join(',', fields) != descriptor)
+        // Rejoining the matches exposes stray quotes and empty fields.
+        if (descriptor.Any(char.IsControl) || string.Join(',', fields) != descriptor)
         {
-            return false;
+            return [];
         }
 
         var options = new Dictionary<string, string>();
         foreach (var field in fields)
         {
             var option = field.StartsWith('"') ? field[1..^1] : field;
-            if (option.Split('=', 2) is not [var key, var value] || !options.TryAdd(key, value))
+            var pair = option.Split('=', 2);
+            if (pair.Length != 2)
             {
-                return false;
+                return [];
+            }
+
+            var key = pair[0] == "source" ? "src" : pair[0];
+            if (key is not ("id" or "type" or "env" or "src") || !options.TryAdd(key, pair[1]))
+            {
+                return [];
             }
         }
-
-        options.Remove("type", out var type);
-        if (!options.Remove("id", out var id) || !Regex.IsMatch(id, @"^[A-Za-z0-9_.-]+$") || options.Count != 1)
-        {
-            return false;
-        }
-        var (source, reference) = options.Single();
-        return (type, source) switch
-        {
-            (null or "env", "env") or ("env", "src" or "source") => Regex.IsMatch(reference, @"^[A-Za-z_][A-Za-z0-9_]*$"),
-            (null or "file", "src" or "source") => !string.IsNullOrWhiteSpace(reference),
-            _ => false,
-        };
+        return options;
     }
 
     private static string QuoteLiteral(string value)
