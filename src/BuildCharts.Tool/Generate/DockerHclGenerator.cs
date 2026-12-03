@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace BuildCharts.Tool.Generate;
@@ -409,66 +408,6 @@ public class DockerHclGenerator
         return value;
     }
 
-    private static bool IsSecretDescriptor(string descriptor)
-    {
-        var options = ReadSecretOptions(descriptor);
-        if (!options.TryGetValue("id", out var id) || !Regex.IsMatch(id, @"^[A-Za-z0-9_.-]+$"))
-        {
-            return false;
-        }
-
-        var type = options.GetValueOrDefault("type");
-        var source = options.GetValueOrDefault("src");
-        if (options.TryGetValue("env", out var variableName))
-        {
-            return source == null && (type is null or "env") && IsEnvironmentVariableName(variableName);
-        }
-
-        // With type=env, Bake reads src as a variable name. Otherwise src names a file.
-        if (type == "env")
-        {
-            return IsEnvironmentVariableName(source);
-        }
-        return (type is null or "file") && !string.IsNullOrWhiteSpace(source);
-    }
-
-    private static bool IsEnvironmentVariableName(string name)
-    {
-        return name != null && Regex.IsMatch(name, @"^[A-Za-z_][A-Za-z0-9_]*$");
-    }
-
-    private static Dictionary<string, string> ReadSecretOptions(string descriptor)
-    {
-        // Match whole CSV fields so a quoted path such as "src=files/a,b" stays together.
-        const string csvField = """
-            [^",]+|"(?:[^"]|"")*"
-            """;
-        var fields = Regex.Matches(descriptor, csvField).Select(match => match.Value).ToArray();
-        // Rejoining the matches exposes stray quotes and empty fields.
-        if (descriptor.Any(char.IsControl) || string.Join(',', fields) != descriptor)
-        {
-            return [];
-        }
-
-        var options = new Dictionary<string, string>();
-        foreach (var field in fields)
-        {
-            var option = field.StartsWith('"') ? field[1..^1] : field;
-            var pair = option.Split('=', 2);
-            if (pair.Length != 2)
-            {
-                return [];
-            }
-
-            var key = pair[0] == "source" ? "src" : pair[0];
-            if (key is not ("id" or "type" or "env" or "src") || !options.TryAdd(key, pair[1]))
-            {
-                return [];
-            }
-        }
-        return options;
-    }
-
     private static string QuoteLiteral(string value)
     {
         return "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
@@ -551,7 +490,7 @@ public class DockerHclGenerator
     private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
     {
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
-            ? entries.OfType<string>().Where(IsSecretDescriptor).ToArray()
+            ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
     }
 }
