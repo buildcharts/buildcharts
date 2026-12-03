@@ -116,6 +116,7 @@
     },
     "contextMap": {
       "type": "object",
+      "description": "Docker Bake named contexts. An explicit build context overrides the automatic target:build link.",
       "propertyNames": {
         "type": "string",
         "minLength": 1,

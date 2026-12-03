@@ -11,6 +11,7 @@ namespace BuildCharts.Tool.Generate;
 
 public class DockerHclGenerator
 {
+    private const string BuildContextName = "build";
     private readonly HashSet<string> _usedNames = [];
 
     public async Task<StringBuilder> GenerateAsync(BuildConfig buildConfig, ChartConfig chartConfig, bool useInlineDockerFile)
@@ -62,6 +63,8 @@ public class DockerHclGenerator
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type);
+            typeContexts.Remove(BuildContextName, out var typeBuildContext);
+            var fallbackBuildContext = typeBuildContext ?? (type == "build" ? null : "target:build");
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -188,7 +191,9 @@ public class DockerHclGenerator
                     sb.AppendLine("        contexts = {");
                     foreach (var contextKey in contextKeys)
                     {
-                        sb.AppendLine($"          {contextKey} = \"{Escape(FormatContextValue(item.Contexts, contextKey))}\"");
+                        var fallback = contextKey == BuildContextName ? fallbackBuildContext : null;
+                        var contextValue = item.Contexts.GetValueOrDefault(contextKey) ?? fallback ?? string.Empty;
+                        sb.AppendLine($"          {contextKey} = \"{Escape(contextValue)}\"");
                     }
 
                     sb.AppendLine("        }");
@@ -255,9 +260,9 @@ public class DockerHclGenerator
 
             // Emit contexts.
             sb.AppendLine("  contexts = {");
-            if (type != "build") // Target build cannot link to itself.
+            if (fallbackBuildContext != null && !contextKeys.Contains(BuildContextName))
             {
-                sb.AppendLine("    build = \"target:build\"");
+                sb.AppendLine($"    {BuildContextName} = \"{Escape(fallbackBuildContext)}\"");
             }
 
             if (hasContexts)
@@ -349,7 +354,9 @@ public class DockerHclGenerator
     {
         if (with.TryGetValue("contexts", out var rawContexts) && rawContexts is Dictionary<object, object> contexts)
         {
-            return contexts.ToDictionary(k => k.Key.ToString(), v => v.Value?.ToString() ?? string.Empty);
+            return contexts.ToDictionary(
+                k => string.Equals(k.Key.ToString(), BuildContextName, StringComparison.OrdinalIgnoreCase) ? BuildContextName : k.Key.ToString(),
+                v => v.Value?.ToString() ?? string.Empty);
         }
 
         return [];
@@ -396,16 +403,6 @@ public class DockerHclGenerator
             .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture))
             .Where(s => !string.IsNullOrEmpty(s));
         return string.Join(",", items);
-    }
-
-    private static string FormatContextValue(IReadOnlyDictionary<string, string> contexts, string key)
-    {
-        if (!contexts.TryGetValue(key, out var value) || value is null)
-        {
-            return string.Empty;
-        }
-
-        return value;
     }
 
     private static string QuoteLiteral(string value)

@@ -10,11 +10,6 @@ namespace BuildCharts.Tool.Chart;
 
 public static class ChartValidator
 {
-    private static readonly HashSet<string> _reservedContextNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "build",
-    };
-
     public static Task ValidateConfigAsync(BuildConfig buildConfig, ChartConfig chartConfig)
     {
         var totalBuildTargets = buildConfig.Targets.SelectMany(x => x.Value).Count(x => x.Type == "build");
@@ -196,11 +191,6 @@ public static class ChartValidator
             if (string.IsNullOrWhiteSpace(key))
             {
                 throw new InvalidOperationException($"Invalid build.yml - {location} contains an empty context name.");
-            }
-
-            if (_reservedContextNames.Contains(key))
-            {
-                throw new InvalidOperationException($"Invalid build.yml - {location}.{key} is reserved.");
             }
 
             if (!IsValidHclIdentifier(key))
