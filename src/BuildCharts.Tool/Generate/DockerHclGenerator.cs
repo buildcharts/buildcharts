@@ -72,6 +72,7 @@ public class DockerHclGenerator
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
+            var hasSecrets = targets.Any(x => x.Definition.With.ContainsKey("secrets"));
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
@@ -115,6 +116,11 @@ public class DockerHclGenerator
                 sb.AppendLine("  ]");
             }
 
+            if (hasSecrets)
+            {
+                sb.AppendLine("  secret = item[\"with.secrets\"]");
+            }
+
             // Emit targets in type matrix.
             sb.AppendLine("  matrix = {");
             sb.AppendLine("    item = [");
@@ -126,6 +132,15 @@ public class DockerHclGenerator
                 sb.AppendLine("      {");
                 sb.AppendLine($"        name = \"{targetName}\",");
                 sb.AppendLine($"        src  = \"{item.Key}\"");
+
+                if (hasSecrets)
+                {
+                    var secrets = item.Definition.With.TryGetValue("secrets", out var value)
+                        ? ((IEnumerable<object>)value).Cast<string>()
+                        : [];
+                    var descriptors = secrets.Select(QuoteLiteral);
+                    sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", descriptors)}]");
+                }
 
                 // Emit output in matrix.
                 if (hasOutput)
@@ -396,6 +411,9 @@ public class DockerHclGenerator
 
         return value;
     }
+
+    private static string QuoteLiteral(string value) =>
+        "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
 
     private static string Escape(string value) =>
         value

@@ -2,6 +2,7 @@ using AutoFixture;
 using BuildCharts.Tool.Configuration;
 using BuildCharts.Tool.Configuration.Models;
 using BuildCharts.Tool.Generate;
+using BuildCharts.Tool.Plugins.NuGetAuthenticate_v1;
 
 namespace BuildCharts.Tests.Generate;
 
@@ -477,6 +478,37 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    public async Task GenerateAsync_ShouldEmitSecretsPerMatrixItem()
+    {
+        _buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
+            targets:
+              integration:
+                type: test
+                with:
+                  args: { secrets: public-argument }
+                  secrets:
+                    - type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG
+                    - 'type=file,id=license,"src=C:\files,local\${literal}"'
+              unit: test
+            """);
+
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+        await new NuGetAuthenticatePlugin().OnAfterGenerateAsync(_buildConfig, _chartConfig, result, default);
+
+        var blocks = result.ToString().ReplaceLineEndings("\n").Split("target \"test\" {");
+        StringAssert.Contains(blocks[0], "type=file,id=ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN,");
+        Assert.DoesNotContain("docker_auth", blocks[0]);
+        StringAssert.Contains(blocks[1], "inherits = [\"_common\"]");
+        StringAssert.Contains(blocks[1], "secret = item[\"with.secrets\"]");
+        StringAssert.Contains(blocks[1], """
+            src  = "integration"
+                    "with.secrets" = ["type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG", "type=file,id=license,\"src=C:\\files,local\\$${literal}\""]
+            """.ReplaceLineEndings("\n"));
+        StringAssert.Contains(blocks[1], "src  = \"unit\"\n        \"with.secrets\" = []");
+        StringAssert.Contains(blocks[1], "SECRETS = \"${item.secrets}\"");
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitTagsInTarget()
     {
         // Arrange
@@ -606,6 +638,14 @@ public sealed class DockerHclGeneratorTests : TestBase
         var hcl = result.ToString();
         StringAssert.Contains(hcl, "  contexts = {");
         Assert.IsFalse(hcl.Contains("    build = \"target:build\"", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldOmitSecretAttribute()
+    {
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        Assert.DoesNotContain("secret", result.ToString());
     }
 
     [TestMethod]

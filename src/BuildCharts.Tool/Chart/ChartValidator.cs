@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,6 +11,16 @@ namespace BuildCharts.Tool.Chart;
 
 public static class ChartValidator
 {
+    // Bake reads one CSV record. A field such as "src=files/a,b" may contain a comma.
+    private static readonly Regex _secretField = new("""
+        \G (?: ^ | , )
+        (?:
+            "(?<key>[a-z]+)=(?<value>(?:[^"]|"")*)"
+          |  (?<key>[a-z]+)=(?<value>[^",]*)
+        )
+        (?= , | \z )
+        """, RegexOptions.IgnorePatternWhitespace);
+
     private static readonly HashSet<string> _reservedContextNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "build",
@@ -62,6 +73,11 @@ public static class ChartValidator
                 if (definition.With.TryGetValue("contexts", out var rawContexts))
                 {
                     ValidateTargetContexts($"targets.{target}.with.contexts", rawContexts);
+                }
+                if (definition.With.TryGetValue("secrets", out var rawSecrets)
+                    && (rawSecrets is not IEnumerable<object> secrets || secrets.Any(s => s is not string descriptor || !IsSecretDescriptor(descriptor))))
+                {
+                    throw new InvalidOperationException($"Invalid build.yml - targets.{target}.with.secrets must be a list of secret descriptors with an id and an env or src.");
                 }
             }
         }
@@ -164,6 +180,42 @@ public static class ChartValidator
         return string.IsNullOrWhiteSpace(repository)
             ? string.Empty
             : repository.Trim().TrimEnd('/');
+    }
+
+    private static bool IsSecretDescriptor(string descriptor)
+    {
+        if (string.IsNullOrWhiteSpace(descriptor) || descriptor.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        var fields = new Dictionary<string, string>();
+        var parsedLength = 0;
+        foreach (Match field in _secretField.Matches(descriptor))
+        {
+            if (!fields.TryAdd(field.Groups["key"].Value, field.Groups["value"].Value))
+            {
+                return false;
+            }
+            parsedLength += field.Length;
+        }
+
+        if (parsedLength != descriptor.Length || !fields.Remove("id", out var id) || !Regex.IsMatch(id, @"^[A-Za-z0-9_.-]+$"))
+        {
+            return false;
+        }
+        fields.Remove("type", out var type);
+        if (fields.Count != 1)
+        {
+            return false;
+        }
+        var (key, value) = fields.Single();
+        return (type, key) switch
+        {
+            (null or "env", "env") or ("env", "src" or "source") => Regex.IsMatch(value, @"^[A-Za-z_][A-Za-z0-9_]*$"),
+            (null or "file", "src" or "source") => !string.IsNullOrWhiteSpace(value),
+            _ => false,
+        };
     }
 
     private static void ValidateTargetContexts(string location, object rawContexts)

@@ -1,5 +1,6 @@
 using AutoFixture;
 using BuildCharts.Tool.Chart;
+using BuildCharts.Tool.Configuration;
 using BuildCharts.Tool.Configuration.Models;
 
 namespace BuildCharts.Tests.Chart;
@@ -71,6 +72,20 @@ public sealed class ChartValidatorTests : TestBase
         // Assert
         Assert.AreEqual(1, result.Count);
         StringAssert.Contains(result[0], "Version mismatch");
+    }
+
+    [TestMethod]
+    [DataRow("type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG")]
+    [DataRow("id=settings.xml,src=.buildcharts/secrets/settings.xml")]
+    [DataRow("\"src=conf/local,dev\",type=file,id=license")]
+    [DataRow("id=auth,type=env,source=TOKEN")]
+    public async Task ValidateConfigAsync_ShouldSucceed_WhenSecretDescriptorIsValid(string descriptor)
+    {
+        _buildConfig.Targets["buildcharts.sln"][0].With["secrets"] = new[] { descriptor };
+
+        var result = ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig);
+
+        await result;
     }
 
     [TestMethod]
@@ -185,6 +200,31 @@ public sealed class ChartValidatorTests : TestBase
         // Assert
         var result = Assert.Throws<InvalidOperationException>(action);
         StringAssert.Contains(result.Message, expectedMessage);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("not-a-list")]
+    [DataRow("[null]")]
+    [DataRow("[{id: token, env: TOKEN}]")]
+    [DataRow("['']")]
+    [DataRow("['type=env,env=TOKEN']")]
+    [DataRow("['id=token,env=']")]
+    [DataRow("['id=token,src=']")]
+    [DataRow("['id=token,env=TOKEN,src=file']")]
+    [DataRow("['id=token,type=file,env=TOKEN']")]
+    [DataRow("['id=token,value=invalid-input']")]
+    [DataRow("['id=first,id=second,env=TOKEN']")]
+    [DataRow("['id=token,src=a\"b']")]
+    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenSecretsAreInvalid(string yaml)
+    {
+        _buildConfig.Targets["buildcharts.sln"][0].With["secrets"] =
+            ConfigurationManager.Deserializer.Deserialize<object>(yaml ?? "null");
+
+        var result = Assert.Throws<InvalidOperationException>(() => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig).GetAwaiter().GetResult());
+
+        StringAssert.Contains(result.Message, "targets.buildcharts.sln.with.secrets");
+        Assert.DoesNotContain("invalid-input", result.Message);
     }
 
     [TestMethod]
