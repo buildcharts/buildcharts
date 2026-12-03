@@ -445,13 +445,17 @@ public class DockerHclGenerator
         };
     }
 
-    private static string QuoteLiteral(string value) =>
-        "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
+    private static string QuoteLiteral(string value)
+    {
+        return "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
+    }
 
-    private static string Escape(string value) =>
-        value
+    private static string Escape(string value)
+    {
+        return value
             .Replace("\\", "\\\\")
             .Replace("\"", "\\\"");
+    }
 
     private static Dictionary<string, List<string>> CollectTypeMatrix(BuildConfig buildConfig, string type)
     {
