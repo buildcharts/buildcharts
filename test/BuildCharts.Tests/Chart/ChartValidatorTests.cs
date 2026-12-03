@@ -1,5 +1,6 @@
 using AutoFixture;
 using BuildCharts.Tool.Chart;
+using BuildCharts.Tool.Configuration;
 using BuildCharts.Tool.Configuration.Models;
 
 namespace BuildCharts.Tests.Chart;
@@ -103,12 +104,9 @@ public sealed class ChartValidatorTests : TestBase
     public async Task ValidateConfigAsync_ShouldSucceed_WhenTargetContextNameIsValid(string contextName)
     {
         // Arrange
-        _buildConfig.Targets["buildcharts.sln"][0].With = new Dictionary<string, object>
+        _buildConfig.Targets["buildcharts.sln"][0].With["contexts"] = new Dictionary<object, object>
         {
-            ["contexts"] = new Dictionary<object, object>
-            {
-                [contextName] = "docker-image://mcr.microsoft.com/dotnet/aspnet:10.0",
-            },
+            [contextName] = "docker-image://mcr.microsoft.com/dotnet/aspnet:10.0",
         };
 
         // Act
@@ -151,24 +149,14 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("target-invalid-name", "valid HCL identifier")]
-    [DataRow("target-empty-value", "must not be empty")]
-    [DataRow("target-not-mapping", "must be a mapping")]
-    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenContextIsInvalid(string scenario, string expectedMessage)
+    [DataRow("contexts: { bad-name: .git }", "valid HCL identifier")]
+    [DataRow("contexts: { git: '' }", "must not be empty")]
+    [DataRow("contexts: .git", "must be a mapping")]
+    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenContextIsInvalid(string withYaml, string expectedMessage)
     {
         // Arrange
-        if (scenario == "target-not-mapping")
-        {
-            _buildConfig.Targets["buildcharts.sln"][0].With["contexts"] = ".git";
-        }
-        else
-        {
-            var contexts = new Dictionary<object, object>
-            {
-                [scenario == "target-invalid-name" ? "bad-name" : "git"] = scenario == "target-empty-value" ? "" : ".git",
-            };
-            _buildConfig.Targets["buildcharts.sln"][0].With["contexts"] = contexts;
-        }
+        _buildConfig.Targets["buildcharts.sln"][0].With =
+            ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>(withYaml);
 
         // Act
         Action action = () => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig).GetAwaiter().GetResult();

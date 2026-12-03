@@ -62,22 +62,18 @@ public class DockerHclGenerator
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type);
-            typeContexts.Remove(BuildContextName, out var typeBuildContext);
-            var fallbackBuildContext = typeBuildContext ?? (type == "build" ? null : "target:build");
+            var sharedContexts = ApplyBuildContextDefault(buildConfig, type, targets);
 
             var argKeys = CollectArgKeys(targets);
-            var contextKeys = CollectContextKeys(targets);
+            var matrixContextKeys = CollectContextKeys(targets);
 
             var hasArgs = argKeys.Count > 0;
-            var hasContexts = contextKeys.Count > 0;
             var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
-            var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
 
             sb.AppendLine($"target \"{type}\" {{");
@@ -186,14 +182,13 @@ public class DockerHclGenerator
                 }
 
                 // Emit contexts in matrix.
-                if (hasContexts)
+                if (matrixContextKeys.Count > 0)
                 {
                     sb.AppendLine("        contexts = {");
-                    foreach (var contextKey in contextKeys)
+                    foreach (var key in matrixContextKeys)
                     {
-                        var fallback = contextKey == BuildContextName ? fallbackBuildContext : null;
-                        var contextValue = item.Contexts.GetValueOrDefault(contextKey) ?? fallback ?? string.Empty;
-                        sb.AppendLine($"          {contextKey} = \"{Escape(contextValue)}\"");
+                        var value = item.Contexts.GetValueOrDefault(key, string.Empty);
+                        sb.AppendLine($"          {key} = \"{Escape(value)}\"");
                     }
 
                     sb.AppendLine("        }");
@@ -260,24 +255,14 @@ public class DockerHclGenerator
 
             // Emit contexts.
             sb.AppendLine("  contexts = {");
-            if (fallbackBuildContext != null && !contextKeys.Contains(BuildContextName))
+            foreach (var key in matrixContextKeys)
             {
-                sb.AppendLine($"    {BuildContextName} = \"{Escape(fallbackBuildContext)}\"");
+                sb.AppendLine($"    {key} = \"${{item.contexts.{key}}}\"");
             }
 
-            if (hasContexts)
+            foreach (var (key, value) in sharedContexts.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             {
-                foreach (var contextKey in contextKeys)
-                {
-                    sb.AppendLine($"    {contextKey} = \"${{item.contexts.{contextKey}}}\"");
-                }
-            }
-            if (hasTypeContexts)
-            {
-                foreach (var (contextKey, contextValue) in typeContexts.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine($"    {contextKey} = \"{Escape(contextValue)}\"");
-                }
+                sb.AppendLine($"    {key} = \"{Escape(value)}\"");
             }
             sb.AppendLine("  }");
 
@@ -355,7 +340,7 @@ public class DockerHclGenerator
         if (with.TryGetValue("contexts", out var rawContexts) && rawContexts is Dictionary<object, object> contexts)
         {
             return contexts.ToDictionary(
-                k => string.Equals(k.Key.ToString(), BuildContextName, StringComparison.OrdinalIgnoreCase) ? BuildContextName : k.Key.ToString(),
+                k => NormalizeContextName(k.Key.ToString()),
                 v => v.Value?.ToString() ?? string.Empty);
         }
 
@@ -441,14 +426,31 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type)
+    private static string NormalizeContextName(string name) =>
+        BuildContextName.Equals(name, StringComparison.OrdinalIgnoreCase) ? BuildContextName : name;
+
+    private static Dictionary<string, string> ApplyBuildContextDefault(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
-        if (!buildConfig.Types.TryGetValue(type, out var typeContexts) || typeContexts?.Contexts == null)
+        var typeContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
+        var sharedContexts = typeContexts.ToDictionary(
+            pair => NormalizeContextName(pair.Key), pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        if (type != BuildContextName)
         {
-            return [];
+            sharedContexts.TryAdd(BuildContextName, "target:build");
         }
 
-        return new Dictionary<string, string>(typeContexts.Contexts, StringComparer.OrdinalIgnoreCase);
+        // Bake uses one contexts expression for the whole matrix. If one item overrides
+        // build, each item needs its own value.
+        if (targets.Any(item => item.Contexts.ContainsKey(BuildContextName))
+            && sharedContexts.Remove(BuildContextName, out var defaultBuild))
+        {
+            foreach (var item in targets)
+            {
+                item.Contexts.TryAdd(BuildContextName, defaultBuild);
+            }
+        }
+
+        return sharedContexts;
     }
 
     private string CreateUniqueName(BuildConfig buildConfig, string src, string type)
