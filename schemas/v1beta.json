@@ -102,6 +102,12 @@
             "output": {
               "type": "array",
               "items": { "type": "string" }
+            },
+            "secrets": {
+              "description": "BuildKit secret sources for this target. Each Bake descriptor names an ID and an environment variable or file.",
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "examples": [["type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG", "type=file,id=license,src=secrets/license"]]
             }
           }
         }

@@ -477,6 +477,42 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    public async Task GenerateAsync_ShouldEmitSecretsPerMatrixItem()
+    {
+        // Arrange
+        _buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
+            targets:
+              integration:
+                type: test
+                with:
+                  args: { secrets: public-argument }
+                  secrets:
+                    - type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG
+                    - { id: ignored, value: invalid-input }
+                    - id=docker_auth,value=invalid-input
+                    - 'type=file,id=license,"src=C:\files,local\${literal}"'
+              unit: test
+            """);
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString().ReplaceLineEndings("\n");
+        var blocks = hcl.Split("target \"test\" {");
+        Assert.DoesNotContain("docker_auth", blocks[0]);
+        Assert.DoesNotContain("invalid-input", hcl);
+        StringAssert.Contains(blocks[1], "inherits = [\"_common\"]");
+        StringAssert.Contains(blocks[1], "secret = item[\"with.secrets\"]");
+        StringAssert.Contains(blocks[1], """
+            src  = "integration"
+                    "with.secrets" = ["type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG", "type=file,id=license,\"src=C:\\files,local\\$${literal}\""]
+            """.ReplaceLineEndings("\n"));
+        StringAssert.Contains(blocks[1], "src  = \"unit\"\n        \"with.secrets\" = []");
+        StringAssert.Contains(blocks[1], "SECRETS = \"${item.secrets}\"");
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitTagsInTarget()
     {
         // Arrange
@@ -606,6 +642,33 @@ public sealed class DockerHclGeneratorTests : TestBase
         var hcl = result.ToString();
         StringAssert.Contains(hcl, "  contexts = {");
         Assert.IsFalse(hcl.Contains("    build = \"target:build\"", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("{}")]
+    [DataRow("secrets: null")]
+    [DataRow("secrets: not-a-list")]
+    [DataRow("secrets: [null]")]
+    [DataRow("secrets: [{id: token, env: TOKEN}]")]
+    [DataRow("secrets: ['']")]
+    [DataRow("secrets: ['type=env,env=TOKEN']")]
+    [DataRow("secrets: ['id=token,env=']")]
+    [DataRow("secrets: ['id=token,src=']")]
+    [DataRow("secrets: ['id=token,env=TOKEN,src=file']")]
+    [DataRow("secrets: ['id=token,type=file,env=TOKEN']")]
+    [DataRow("secrets: ['id=token,value=invalid-input']")]
+    [DataRow("secrets: ['id=first,id=second,env=TOKEN']")]
+    [DataRow("secrets: ['id=token,src=a\"b']")]
+    public async Task GenerateAsync_ShouldOmitSecretAttribute(string withYaml)
+    {
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>(withYaml);
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        Assert.DoesNotContain("secret", result.ToString());
     }
 
     [TestMethod]
