@@ -488,6 +488,8 @@ public sealed class DockerHclGeneratorTests : TestBase
                   args: { secrets: public-argument }
                   secrets:
                     - type=env,id=docker_auth,env=DOCKER_AUTH_CONFIG
+                    - { id: ignored, value: invalid-input }
+                    - id=docker_auth,value=invalid-input
                     - 'type=file,id=license,"src=C:\files,local\${literal}"'
               unit: test
             """);
@@ -498,6 +500,7 @@ public sealed class DockerHclGeneratorTests : TestBase
         var blocks = result.ToString().ReplaceLineEndings("\n").Split("target \"test\" {");
         StringAssert.Contains(blocks[0], "type=file,id=ARTIFACTS_CREDENTIALPROVIDER_ACCESSTOKEN,");
         Assert.DoesNotContain("docker_auth", blocks[0]);
+        Assert.DoesNotContain("invalid-input", result.ToString());
         StringAssert.Contains(blocks[1], "inherits = [\"_common\"]");
         StringAssert.Contains(blocks[1], "secret = item[\"with.secrets\"]");
         StringAssert.Contains(blocks[1], """
@@ -641,7 +644,30 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    public async Task GenerateAsync_ShouldOmitSecretAttribute()
+    [DataRow("null")]
+    [DataRow("not-a-list")]
+    [DataRow("[null]")]
+    [DataRow("[{id: token, env: TOKEN}]")]
+    [DataRow("['']")]
+    [DataRow("['type=env,env=TOKEN']")]
+    [DataRow("['id=token,env=']")]
+    [DataRow("['id=token,src=']")]
+    [DataRow("['id=token,env=TOKEN,src=file']")]
+    [DataRow("['id=token,type=file,env=TOKEN']")]
+    [DataRow("['id=token,value=invalid-input']")]
+    [DataRow("['id=first,id=second,env=TOKEN']")]
+    [DataRow("['id=token,src=a\"b']")]
+    public async Task GenerateAsync_ShouldOmitSecretAttribute_WhenInvalid(string yaml)
+    {
+        _buildConfig.Targets.Values.Single().Single().With["secrets"] = ConfigurationManager.Deserializer.Deserialize<object>(yaml);
+
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        Assert.DoesNotContain("secret", result.ToString());
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldOmitSecretAttribute_WhenMissing()
     {
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
 

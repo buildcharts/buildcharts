@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -63,11 +62,6 @@ public static class ChartValidator
                 if (definition.With.TryGetValue("contexts", out var rawContexts))
                 {
                     ValidateTargetContexts($"targets.{target}.with.contexts", rawContexts);
-                }
-                if (definition.With.TryGetValue("secrets", out var rawSecrets)
-                    && (rawSecrets is not IEnumerable<object> secrets || secrets.Any(s => s is not string descriptor || !IsSecretDescriptor(descriptor))))
-                {
-                    throw new InvalidOperationException($"Invalid build.yml - targets.{target}.with.secrets must be a list of secret descriptors with an id and an env or src.");
                 }
             }
         }
@@ -170,50 +164,6 @@ public static class ChartValidator
         return string.IsNullOrWhiteSpace(repository)
             ? string.Empty
             : repository.Trim().TrimEnd('/');
-    }
-
-    private static bool IsSecretDescriptor(string descriptor)
-    {
-        var options = ReadSecretOptions(descriptor);
-        if (options is null || !options.Remove("id", out var id) || !Regex.IsMatch(id, @"^[A-Za-z0-9_.-]+$"))
-        {
-            return false;
-        }
-
-        options.Remove("type", out var type);
-        return options.ToArray() switch
-        {
-            [("env", var name)] when type is null or "env" => IsValidEnvironmentName(name),
-            [("src" or "source", var name)] when type == "env" => IsValidEnvironmentName(name),
-            [("src" or "source", var path)] when type is null or "file" => !string.IsNullOrWhiteSpace(path),
-            _ => false,
-        };
-    }
-
-    private static bool IsValidEnvironmentName(string name) => Regex.IsMatch(name, @"^[A-Za-z_][A-Za-z0-9_]*$");
-
-    private static Dictionary<string, string> ReadSecretOptions(string descriptor)
-    {
-        // Quoted CSV fields can contain commas or doubled quotes.
-        const string csvField = """
-            [^",]+|"(?:[^"]|"")*"
-            """;
-        var fields = Regex.Matches(descriptor, csvField).Select(match => match.Value).ToArray();
-        if (descriptor.Any(char.IsControl) || string.Join(',', fields) != descriptor)
-        {
-            return null;
-        }
-        var options = new Dictionary<string, string>();
-        foreach (var field in fields)
-        {
-            var option = field.StartsWith('"') ? field[1..^1] : field;
-            if (option.Split('=', 2) is not [var key, var value] || !options.TryAdd(key, value))
-            {
-                return null;
-            }
-        }
-
-        return options;
     }
 
     private static void ValidateTargetContexts(string location, object rawContexts)

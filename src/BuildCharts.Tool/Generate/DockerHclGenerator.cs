@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace BuildCharts.Tool.Generate;
@@ -72,7 +73,7 @@ public class DockerHclGenerator
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
-            var hasSecrets = targets.Any(x => x.Definition.With.ContainsKey("secrets"));
+            var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
@@ -135,11 +136,7 @@ public class DockerHclGenerator
 
                 if (hasSecrets)
                 {
-                    var secrets = item.Definition.With.TryGetValue("secrets", out var value)
-                        ? ((IEnumerable<object>)value).Cast<string>()
-                        : [];
-                    var descriptors = secrets.Select(QuoteLiteral);
-                    sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", descriptors)}]");
+                    sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", item.Secrets.Select(QuoteLiteral))}]");
                 }
 
                 // Emit output in matrix.
@@ -412,6 +409,42 @@ public class DockerHclGenerator
         return value;
     }
 
+    private static bool IsSecretDescriptor(string descriptor)
+    {
+        // Bake uses CSV fields, so a quoted file source may contain commas.
+        const string csvField = """
+            [^",]+|"(?:[^"]|"")*"
+            """;
+        var fields = Regex.Matches(descriptor, csvField).Select(match => match.Value).ToArray();
+        if (fields.Length is < 2 or > 3 || descriptor.Any(char.IsControl) || string.Join(',', fields) != descriptor)
+        {
+            return false;
+        }
+
+        var options = new Dictionary<string, string>();
+        foreach (var field in fields)
+        {
+            var option = field.StartsWith('"') ? field[1..^1] : field;
+            if (option.Split('=', 2) is not [var key, var value] || !options.TryAdd(key, value))
+            {
+                return false;
+            }
+        }
+
+        options.Remove("type", out var type);
+        if (!options.Remove("id", out var id) || !Regex.IsMatch(id, @"^[A-Za-z0-9_.-]+$") || options.Count != 1)
+        {
+            return false;
+        }
+        var (source, reference) = options.Single();
+        return (type, source) switch
+        {
+            (null or "env", "env") or ("env", "src" or "source") => Regex.IsMatch(reference, @"^[A-Za-z_][A-Za-z0-9_]*$"),
+            (null or "file", "src" or "source") => !string.IsNullOrWhiteSpace(reference),
+            _ => false,
+        };
+    }
+
     private static string QuoteLiteral(string value) =>
         "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
 
@@ -487,5 +520,10 @@ public class DockerHclGenerator
 
         return name;
     }
-    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts);
+    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
+    {
+        public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
+            ? entries.OfType<string>().Where(IsSecretDescriptor).ToArray()
+            : [];
+    }
 }
