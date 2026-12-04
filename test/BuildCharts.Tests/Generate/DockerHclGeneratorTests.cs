@@ -198,8 +198,7 @@ public sealed class DockerHclGeneratorTests : TestBase
     public async Task GenerateAsync_ShouldEmitBuildContextOnce_WhenTargetOverridesIt(string contextName)
     {
         // Arrange
-        _buildConfig.Targets.Values.Single().Single().With =
-            ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>($"contexts: {{ {contextName}: 'target:docker' }}");
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>($"contexts: {{ {contextName}: 'target:docker' }}");
 
         // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
