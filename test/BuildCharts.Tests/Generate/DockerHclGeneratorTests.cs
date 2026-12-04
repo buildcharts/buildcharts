@@ -750,7 +750,8 @@ public sealed class DockerHclGeneratorTests : TestBase
 
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
     {
-        var expected = matrixValues.Select(value => $"          build = \"{value}\"")
+        var expected = matrixValues.
+            Select(value => $"          build = \"{value}\"")
             .Append($"    build = \"{targetBinding}\"");
         var actual = hcl.Split('\n')
             .Select(line => line.TrimEnd())
