@@ -193,6 +193,60 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("build")]
+    [DataRow("Build")]
+    public async Task GenerateAsync_ShouldEmitBuildContextOnce_WhenTargetOverridesIt(string contextName)
+    {
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>($"contexts: {{ {contextName}: 'target:docker' }}");
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        AssertBuildContexts(result.ToString(), "${item.contexts.build}", "target:docker");
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldEmitBuildContextOnce_WhenTypeOverridesIt()
+    {
+        // Arrange
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition
+        {
+            Contexts = new Dictionary<string, string> { ["build"] = "target:docker" },
+        };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        AssertBuildContexts(result.ToString(), "target:docker");
+    }
+
+    [TestMethod]
+    [DataRow(null, "target:build")]
+    [DataRow("target:custom-base", "target:custom-base")]
+    public async Task GenerateAsync_ShouldEmitBuildContextThroughMatrix_WhenOverridesAndDefaultsMix(string typeContext, string expectedDefault)
+    {
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker' }");
+        _buildConfig.Targets["src/other/other.csproj"] = [new TargetDefinition { Type = "publish" }];
+        if (typeContext != null)
+        {
+            _buildConfig.Types["publish"] = new TypeMatrixDefinition
+            {
+                Contexts = new Dictionary<string, string> { ["build"] = typeContext },
+            };
+        }
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        AssertBuildContexts(result.ToString(), "${item.contexts.build}", "target:docker", expectedDefault);
+    }
+
+    [TestMethod]
     public async Task GenerateAsync_ShouldEmitDefaultDockerfilePathInTarget()
     {
         // Arrange
@@ -690,5 +744,16 @@ public sealed class DockerHclGeneratorTests : TestBase
         {
             StringAssert.Contains(ex.Message, $".buildcharts/{chartName}/Dockerfile");
         }
+    }
+
+    private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
+    {
+        var expected = matrixValues.
+            Select(value => $"          build = \"{value}\"")
+            .Append($"    build = \"{targetBinding}\"");
+        var actual = hcl.Split('\n')
+            .Select(line => line.TrimEnd())
+            .Where(line => line.TrimStart().StartsWith("build = ", StringComparison.Ordinal));
+        CollectionAssert.AreEqual(expected.ToArray(), actual.ToArray());
     }
 }
