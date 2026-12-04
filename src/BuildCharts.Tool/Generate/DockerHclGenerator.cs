@@ -62,12 +62,13 @@ public class DockerHclGenerator
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var sharedContexts = ApplyBuildContextDefault(buildConfig, type, targets);
+            var sharedContexts = CollectTypeContexts(buildConfig, type, targets);
 
             var argKeys = CollectArgKeys(targets);
             var matrixContextKeys = CollectContextKeys(targets);
 
             var hasArgs = argKeys.Count > 0;
+            var hasContexts = matrixContextKeys.Count > 0;
             var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
@@ -182,7 +183,7 @@ public class DockerHclGenerator
                 }
 
                 // Emit contexts in matrix.
-                if (matrixContextKeys.Count > 0)
+                if (hasContexts)
                 {
                     sb.AppendLine("        contexts = {");
                     foreach (var key in matrixContextKeys)
@@ -255,9 +256,12 @@ public class DockerHclGenerator
 
             // Emit contexts.
             sb.AppendLine("  contexts = {");
-            foreach (var key in matrixContextKeys)
+            if (hasContexts)
             {
-                sb.AppendLine($"    {key} = \"${{item.contexts.{key}}}\"");
+                foreach (var key in matrixContextKeys)
+                {
+                    sb.AppendLine($"    {key} = \"${{item.contexts.{key}}}\"");
+                }
             }
 
             foreach (var (key, value) in sharedContexts.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
@@ -429,7 +433,7 @@ public class DockerHclGenerator
     private static string NormalizeContextName(string name) =>
         BuildContextName.Equals(name, StringComparison.OrdinalIgnoreCase) ? BuildContextName : name;
 
-    private static Dictionary<string, string> ApplyBuildContextDefault(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
         var typeContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var sharedContexts = typeContexts.ToDictionary(
