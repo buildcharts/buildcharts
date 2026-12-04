@@ -75,6 +75,7 @@ public class DockerHclGenerator
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
+            var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
 
             sb.AppendLine($"target \"{type}\" {{");
@@ -186,10 +187,9 @@ public class DockerHclGenerator
                 if (hasContexts)
                 {
                     sb.AppendLine("        contexts = {");
-                    foreach (var key in contextKeys)
+                    foreach (var contextKey in contextKeys)
                     {
-                        var value = item.Contexts.GetValueOrDefault(key, string.Empty);
-                        sb.AppendLine($"          {key} = \"{Escape(value)}\"");
+                        sb.AppendLine($"          {contextKey} = \"{Escape(FormatContextValue(item.Contexts, contextKey))}\"");
                     }
 
                     sb.AppendLine("        }");
@@ -258,15 +258,17 @@ public class DockerHclGenerator
             sb.AppendLine("  contexts = {");
             if (hasContexts)
             {
-                foreach (var key in contextKeys)
+                foreach (var contextKey in contextKeys)
                 {
-                    sb.AppendLine($"    {key} = \"${{item.contexts.{key}}}\"");
+                    sb.AppendLine($"    {contextKey} = \"${{item.contexts.{contextKey}}}\"");
                 }
             }
-
-            foreach (var (key, value) in typeContexts.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            if (hasTypeContexts)
             {
-                sb.AppendLine($"    {key} = \"{Escape(value)}\"");
+                foreach (var (contextKey, contextValue) in typeContexts.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    sb.AppendLine($"    {contextKey} = \"{Escape(contextValue)}\"");
+                }
             }
             sb.AppendLine("  }");
 
@@ -392,6 +394,16 @@ public class DockerHclGenerator
             .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture))
             .Where(s => !string.IsNullOrEmpty(s));
         return string.Join(",", items);
+    }
+
+    private static string FormatContextValue(IReadOnlyDictionary<string, string> contexts, string key)
+    {
+        if (!contexts.TryGetValue(key, out var value) || value is null)
+        {
+            return string.Empty;
+        }
+
+        return value;
     }
 
     private static string QuoteLiteral(string value)
