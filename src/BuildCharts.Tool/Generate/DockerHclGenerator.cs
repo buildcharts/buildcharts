@@ -442,13 +442,13 @@ public class DockerHclGenerator
     private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
-        var typeContexts = configuredContexts.ToDictionary(
+        var result = configuredContexts.ToDictionary(
             pair => "build".Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? "build" : pair.Key,
             pair => pair.Value,
             StringComparer.OrdinalIgnoreCase);
         if (type != "build")
         {
-            typeContexts.TryAdd("build", "target:build");
+            result.TryAdd("build", "target:build");
         }
 
         foreach (var item in targets)
@@ -463,7 +463,7 @@ public class DockerHclGenerator
 
         // Bake uses one contexts expression for the whole matrix. If one item overrides
         // build, each item needs its own value.
-        if (targets.Any(item => item.Contexts.ContainsKey("build")) && typeContexts.Remove("build", out var defaultBuild))
+        if (targets.Any(item => item.Contexts.ContainsKey("build")) && result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
@@ -471,7 +471,7 @@ public class DockerHclGenerator
             }
         }
 
-        return typeContexts;
+        return result;
     }
 
     private string CreateUniqueName(BuildConfig buildConfig, string src, string type)
