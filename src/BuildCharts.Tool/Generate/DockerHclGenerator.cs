@@ -440,14 +440,13 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static string NormalizeContextName(string name) =>
-        BuildContextName.Equals(name, StringComparison.OrdinalIgnoreCase) ? BuildContextName : name;
-
     private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var typeContexts = configuredContexts.ToDictionary(
-            pair => NormalizeContextName(pair.Key), pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+            pair => BuildContextName.Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? BuildContextName : pair.Key,
+            pair => pair.Value,
+            StringComparer.OrdinalIgnoreCase);
         if (type != BuildContextName)
         {
             typeContexts.TryAdd(BuildContextName, "target:build");
@@ -465,8 +464,7 @@ public class DockerHclGenerator
 
         // Bake uses one contexts expression for the whole matrix. If one item overrides
         // build, each item needs its own value.
-        if (targets.Any(item => item.Contexts.ContainsKey(BuildContextName))
-            && typeContexts.Remove(BuildContextName, out var defaultBuild))
+        if (targets.Any(item => item.Contexts.ContainsKey(BuildContextName)) && typeContexts.Remove(BuildContextName, out var defaultBuild))
         {
             foreach (var item in targets)
             {
