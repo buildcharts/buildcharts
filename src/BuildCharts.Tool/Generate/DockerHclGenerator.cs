@@ -61,7 +61,7 @@ public class DockerHclGenerator
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type);
+            var typeContexts = CollectTypeContexts(buildConfig, type, targets);
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -255,11 +255,6 @@ public class DockerHclGenerator
 
             // Emit contexts.
             sb.AppendLine("  contexts = {");
-            if (type != "build") // Target build cannot link to itself.
-            {
-                sb.AppendLine("    build = \"target:build\"");
-            }
-
             if (hasContexts)
             {
                 foreach (var contextKey in contextKeys)
@@ -444,14 +439,37 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
-        if (!buildConfig.Types.TryGetValue(type, out var typeContexts) || typeContexts?.Contexts == null)
+        var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
+        var result = configuredContexts.ToDictionary(pair => "build".Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? "build" : pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+
+        if (type != "build")
         {
-            return [];
+            result.TryAdd("build", "target:build");
         }
 
-        return new Dictionary<string, string>(typeContexts.Contexts, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in targets)
+        {
+            var buildKey = item.Contexts.Keys.SingleOrDefault(key => "build".Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (buildKey is not (null or "build"))
+            {
+                item.Contexts.Remove(buildKey, out var value);
+                item.Contexts.Add("build", value);
+            }
+        }
+
+        // Bake uses one contexts expression for the whole matrix. If one item overrides
+        // build, each item needs its own value.
+        if (targets.Any(item => item.Contexts.ContainsKey("build")) && result.Remove("build", out var defaultBuild))
+        {
+            foreach (var item in targets)
+            {
+                item.Contexts.TryAdd("build", defaultBuild);
+            }
+        }
+
+        return result;
     }
 
     private string CreateUniqueName(BuildConfig buildConfig, string src, string type)

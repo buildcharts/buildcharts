@@ -98,14 +98,16 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
-    public async Task ValidateConfigAsync_ShouldSucceed_WhenTargetContextNameIsBase()
+    [DataRow("base")]
+    [DataRow("build")]
+    public async Task ValidateConfigAsync_ShouldSucceed_WhenTargetContextNameIsValid(string contextName)
     {
         // Arrange
         _buildConfig.Targets["buildcharts.sln"][0].With = new Dictionary<string, object>
         {
             ["contexts"] = new Dictionary<object, object>
             {
-                ["base"] = "docker-image://mcr.microsoft.com/dotnet/aspnet:10.0",
+                [contextName] = "docker-image://mcr.microsoft.com/dotnet/aspnet:10.0",
             },
         };
 
@@ -149,24 +151,13 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("type-reserved-name", "reserved")]
     [DataRow("target-invalid-name", "valid HCL identifier")]
     [DataRow("target-empty-value", "must not be empty")]
     [DataRow("target-not-mapping", "must be a mapping")]
     public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenContextIsInvalid(string scenario, string expectedMessage)
     {
         // Arrange
-        if (scenario == "type-reserved-name")
-        {
-            _buildConfig.Types["nuget"] = new TypeMatrixDefinition
-            {
-                Contexts = new Dictionary<string, string>
-                {
-                    ["build"] = ".git",
-                },
-            };
-        }
-        else if (scenario == "target-not-mapping")
+        if (scenario == "target-not-mapping")
         {
             _buildConfig.Targets["buildcharts.sln"][0].With["contexts"] = ".git";
         }
