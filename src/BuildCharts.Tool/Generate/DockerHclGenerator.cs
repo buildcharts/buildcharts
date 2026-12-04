@@ -443,6 +443,7 @@ public class DockerHclGenerator
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = configuredContexts.ToDictionary(pair => "build".Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? "build" : pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+
         if (type != "build")
         {
             result.TryAdd("build", "target:build");
