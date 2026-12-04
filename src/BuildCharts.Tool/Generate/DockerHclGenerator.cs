@@ -345,9 +345,7 @@ public class DockerHclGenerator
     {
         if (with.TryGetValue("contexts", out var rawContexts) && rawContexts is Dictionary<object, object> contexts)
         {
-            return contexts.ToDictionary(
-                k => NormalizeContextName(k.Key.ToString()),
-                v => v.Value?.ToString() ?? string.Empty);
+            return contexts.ToDictionary(k => k.Key.ToString(), v => v.Value?.ToString() ?? string.Empty);
         }
 
         return [];
@@ -453,6 +451,16 @@ public class DockerHclGenerator
         if (type != BuildContextName)
         {
             typeContexts.TryAdd(BuildContextName, "target:build");
+        }
+
+        foreach (var item in targets)
+        {
+            var buildKey = item.Contexts.Keys.SingleOrDefault(key => BuildContextName.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (buildKey is not (null or BuildContextName))
+            {
+                item.Contexts.Remove(buildKey, out var value);
+                item.Contexts.Add(BuildContextName, value);
+            }
         }
 
         // Bake uses one contexts expression for the whole matrix. If one item overrides
