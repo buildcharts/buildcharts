@@ -193,12 +193,10 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("build")]
-    [DataRow("Build")]
-    public async Task GenerateAsync_ShouldEmitBuildContextOnce_WhenTargetOverridesIt(string contextName)
+    public async Task GenerateAsync_ShouldEmitBuildContextOnce_WhenTargetOverridesIt()
     {
         // Arrange
-        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>($"contexts: {{ {contextName}: 'target:docker' }}");
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker' }");
 
         // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
@@ -244,6 +242,28 @@ public sealed class DockerHclGeneratorTests : TestBase
 
         // Assert
         AssertBuildContexts(result.ToString(), "${item.contexts.build}", "target:docker", expectedDefault);
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldPreserveContextNamesWithDifferentCasing()
+    {
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker', Build: './other' }");
+        _buildConfig.Targets["src/other/other.csproj"] = [new TargetDefinition { Type = "publish" }];
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition
+        {
+            Contexts = new Dictionary<string, string> { ["BUILD"] = "./shared" },
+        };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString();
+        AssertBuildContexts(hcl, "${item.contexts.build}", "target:docker", "target:build");
+        StringAssert.Contains(hcl, "          Build = \"./other\"");
+        StringAssert.Contains(hcl, "    Build = \"${item.contexts.Build}\"");
+        StringAssert.Contains(hcl, "    BUILD = \"./shared\"");
     }
 
     [TestMethod]
