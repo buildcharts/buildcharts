@@ -230,8 +230,7 @@ public sealed class DockerHclGeneratorTests : TestBase
     public async Task GenerateAsync_ShouldEmitBuildContextThroughMatrix_WhenOverridesAndDefaultsMix(string typeContext, string expectedDefault)
     {
         // Arrange
-        _buildConfig.Targets.Values.Single().Single().With =
-            ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker' }");
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker' }");
         _buildConfig.Targets["src/other/other.csproj"] = [new TargetDefinition { Type = "publish" }];
         if (typeContext != null)
         {
