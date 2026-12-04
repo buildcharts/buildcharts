@@ -442,10 +442,7 @@ public class DockerHclGenerator
     private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
-        var result = configuredContexts.ToDictionary(
-            pair => "build".Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? "build" : pair.Key,
-            pair => pair.Value,
-            StringComparer.OrdinalIgnoreCase);
+        var result = configuredContexts.ToDictionary(pair => "build".Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? "build" : pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         if (type != "build")
         {
             result.TryAdd("build", "target:build");
