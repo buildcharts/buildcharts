@@ -11,7 +11,6 @@ namespace BuildCharts.Tool.Generate;
 
 public class DockerHclGenerator
 {
-    private const string BuildContextName = "build";
     private readonly HashSet<string> _usedNames = [];
 
     public async Task<StringBuilder> GenerateAsync(BuildConfig buildConfig, ChartConfig chartConfig, bool useInlineDockerFile)
@@ -444,31 +443,31 @@ public class DockerHclGenerator
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var typeContexts = configuredContexts.ToDictionary(
-            pair => BuildContextName.Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? BuildContextName : pair.Key,
+            pair => "build".Equals(pair.Key, StringComparison.OrdinalIgnoreCase) ? "build" : pair.Key,
             pair => pair.Value,
             StringComparer.OrdinalIgnoreCase);
-        if (type != BuildContextName)
+        if (type != "build")
         {
-            typeContexts.TryAdd(BuildContextName, "target:build");
+            typeContexts.TryAdd("build", "target:build");
         }
 
         foreach (var item in targets)
         {
-            var buildKey = item.Contexts.Keys.SingleOrDefault(key => BuildContextName.Equals(key, StringComparison.OrdinalIgnoreCase));
-            if (buildKey is not (null or BuildContextName))
+            var buildKey = item.Contexts.Keys.SingleOrDefault(key => "build".Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (buildKey is not (null or "build"))
             {
                 item.Contexts.Remove(buildKey, out var value);
-                item.Contexts.Add(BuildContextName, value);
+                item.Contexts.Add("build", value);
             }
         }
 
         // Bake uses one contexts expression for the whole matrix. If one item overrides
         // build, each item needs its own value.
-        if (targets.Any(item => item.Contexts.ContainsKey(BuildContextName)) && typeContexts.Remove(BuildContextName, out var defaultBuild))
+        if (targets.Any(item => item.Contexts.ContainsKey("build")) && typeContexts.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
-                item.Contexts.TryAdd(BuildContextName, defaultBuild);
+                item.Contexts.TryAdd("build", defaultBuild);
             }
         }
 
