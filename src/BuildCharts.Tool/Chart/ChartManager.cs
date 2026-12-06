@@ -54,23 +54,29 @@ public class ChartManager
             // Folder to cache charts digest.
             Directory.CreateDirectory(_options.CachePath);
 
-            // Resolve registry digest to detect new digest and assume version immutability.
-            var digest = await _orasClient.GetManifestDigestAsync(chartReference, cancellationToken);
+            // A locked chart already in the digest cache does not require registry access.
+            var lockEntry = useLockFile ? FindChartLockDependencyForCache(chartLock, chartReference) : null;
+            var digest = lockEntry?.Digest;
             var digestReference = $"{chartReference.Registry}/{chartReference.RepositoryPath}@{digest}";
+            var cachedBlobFilePath = string.Empty;
+            var cacheHit = !string.IsNullOrWhiteSpace(digest) && TryGetBlobCacheForDigest(digestReference, _options.CachePath, out cachedBlobFilePath);
 
-            if (useLockFile)
+            if (!cacheHit)
             {
-                // Verify digest in lock file and registry.
-                var lockEntry = FindChartLockDependencyForCache(chartLock, chartReference);
+                // Resolve the registry digest on cache misses or when no lock is used.
+                digest = await _orasClient.GetManifestDigestAsync(chartReference, cancellationToken);
+                digestReference = $"{chartReference.Registry}/{chartReference.RepositoryPath}@{digest}";
+
                 if (lockEntry != null && (string.IsNullOrWhiteSpace(lockEntry.Digest) || !string.Equals(lockEntry.Digest, digest, StringComparison.OrdinalIgnoreCase)))
                 {
-                    Console.Error.WriteLine($"Digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: Chart.lock={lockEntry?.Digest ?? "NULL"}, registry={digest}");
+                    Console.Error.WriteLine($"Digest mismatch for {chartReference.ChartName}@{chartReference.Tag}: Chart.lock={lockEntry.Digest ?? "NULL"}, registry={digest}");
                     digestMismatches = true;
                     return;
                 }
+
+                cacheHit = TryGetBlobCacheForDigest(digestReference, _options.CachePath, out cachedBlobFilePath);
             }
-            
-            var cacheHit = TryGetBlobCacheForDigest(digestReference, _options.CachePath, out var cachedBlobFilePath);
+
             if (cacheHit)
             {
                 Console.WriteLine($"Pulled: {chartReference.Registry}/{chartReference.RepositoryPath}:{chartReference.Tag} ({new FileInfo(cachedBlobFilePath).Length} bytes) (cached)");
