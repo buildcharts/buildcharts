@@ -196,6 +196,41 @@ public class ChartManagerTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task UpdateAsync_ShouldRespectLockFile_WhenLockedChartCached(bool useLockFile)
+    {
+        // Arrange
+        var expectedCacheRoot = Path.Combine(_outputDir, "cache");
+        Fixture.Inject(Options.Create(new ChartOptions
+        {
+            CachePath = expectedCacheRoot,
+        }));
+
+        _chartLock.Dependencies =
+        [
+            new ChartLockDependency
+            {
+                Name = _chartName,
+                Version = "0.0.1",
+                Repository = $"oci://registry-1.docker.io/buildcharts/{_chartName}",
+                Digest = _manifestDigest,
+            },
+        ];
+
+        ChartReference.TryParse($"registry-1.docker.io/buildcharts/{_chartName}@{_manifestDigest}", out var digestChartReference);
+        CreateValidCachedChartArchive(Path.Combine(expectedCacheRoot, digestChartReference.Filename));
+
+        // Act
+        await Sut.UpdateAsync(_chartConfig, _chartLock, outputDir: _outputDir, useLockFile: useLockFile, updateChartLockFile: false);
+
+        // Assert
+        Assert.IsTrue(File.Exists(Path.Combine(_outputDir, "chart", "Chart.yaml")));
+        OrasClientMock.Verify(x => x.GetManifestDigestAsync(It.IsAny<ChartReference>(), It.IsAny<CancellationToken>()), useLockFile ? Times.Never() : Times.Once());
+        OrasClientMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
     public async Task UpdateAsync_ShouldSkipInvalidDependencies()
     {
         // Arrange
