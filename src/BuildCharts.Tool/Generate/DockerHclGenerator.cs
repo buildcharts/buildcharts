@@ -339,11 +339,6 @@ public class DockerHclGenerator
             .ToList();
     }
 
-    private static string ExtractTarget(string target, string fallback)
-    {
-        return string.IsNullOrWhiteSpace(target) ? fallback : target;
-    }
-
     private static Dictionary<string, object> ExtractArgs(IReadOnlyDictionary<string, object> with)
     {
         if (with.TryGetValue("args", out var rawArgs) && rawArgs is Dictionary<object, object> args)
@@ -382,6 +377,11 @@ public class DockerHclGenerator
         }
 
         return outputs.Cast<string>();
+    }
+
+    private static string ExtractTarget(string target, string fallback)
+    {
+        return string.IsNullOrWhiteSpace(target) ? fallback : target;
     }
 
     private static string FormatArgValue(IReadOnlyDictionary<string, object> args, string key)
