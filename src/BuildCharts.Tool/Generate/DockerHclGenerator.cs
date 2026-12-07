@@ -59,9 +59,9 @@ public class DockerHclGenerator
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
             var configuredTargetStage = buildConfig.Types.GetValueOrDefault(type)?.Target;
-            var defaultTargetStage = string.IsNullOrWhiteSpace(configuredTargetStage) ? type : configuredTargetStage;
+            var defaultTargetStage = string.IsNullOrWhiteSpace(configuredTargetStage) ? type : configuredTargetStage.Trim();
             var targets = targetGroup
-                .Select(x => new TargetItem(x.Key, x.def, string.IsNullOrWhiteSpace(x.def.Target) ? defaultTargetStage : x.def.Target))
+                .Select(x => new TargetItem(x.Key, x.def, string.IsNullOrWhiteSpace(x.def.Target) ? defaultTargetStage : x.def.Target.Trim()))
                 .ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
