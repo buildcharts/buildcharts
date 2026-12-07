@@ -205,9 +205,19 @@ public class DockerHclGenerator
                 // Emit dockerfile in matrix.
                 if (hasDockerfile || hasDockerfileInline)
                 {
-                    var dockerfile = item.Definition.With.GetValueOrDefault("dockerfile", $"./{chartDockerfilePath}");
                     var inline = item.DockerfileInline ?? chartDockerfileInline;
-                    sb.AppendLine(inline is null ? $"        dockerfile = \"{dockerfile}\"" : "        dockerfile = null");
+                    if (inline is not null)
+                    {
+                        sb.AppendLine("        dockerfile = null");
+                    }
+                    else if (item.Definition.With.TryGetValue("dockerfile", out var dockerfileValue))
+                    {
+                        sb.AppendLine($"        dockerfile = \"{dockerfileValue}\"");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"        dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
+                    }
 
                     if (hasDockerfileInline)
                     {
