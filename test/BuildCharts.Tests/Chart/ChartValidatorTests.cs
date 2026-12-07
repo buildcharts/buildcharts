@@ -74,6 +74,20 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
+    public async Task ValidateConfigAsync_ShouldSucceed_WhenDockerfileIsInline()
+    {
+        // Arrange
+        _chartConfig.Dependencies[0].Name = $"missing-inline-{Guid.NewGuid():N}";
+        _buildConfig.Targets["buildcharts.sln"][0].With["dockerfile-inline"] = "FROM scratch";
+
+        // Act
+        var result = ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig, useInlineDockerFile: true);
+
+        // Assert
+        await result;
+    }
+
+    [TestMethod]
     public async Task ValidateConfigAsync_ShouldSucceed_WhenSingleBuildTargetAndKnownTypes()
     {
         // Arrange
@@ -116,6 +130,28 @@ public sealed class ChartValidatorTests : TestBase
 
         // Assert
         await result;
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ValidateConfigAsync_ShouldThrowFileNotFoundExceptionForMissingDockerfile(bool customDockerfile)
+    {
+        // Arrange
+        var chartName = $"missing-inline-{Guid.NewGuid():N}";
+        _chartConfig.Dependencies[0].Name = chartName;
+        var dockerfilePath = $".buildcharts/{chartName}/{(customDockerfile ? "Dockerfile.custom" : "Dockerfile")}";
+        if (customDockerfile)
+        {
+            _buildConfig.Targets["buildcharts.sln"][0].With["dockerfile"] = dockerfilePath;
+        }
+
+        // Act
+        var result = Assert.Throws<FileNotFoundException>(() => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig, useInlineDockerFile: true));
+
+        // Assert
+        Assert.AreEqual(dockerfilePath, result.FileName);
+        Assert.AreEqual($"Missing Dockerfile: {dockerfilePath}", result.Message);
     }
 
     [TestMethod]

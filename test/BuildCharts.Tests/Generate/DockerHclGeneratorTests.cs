@@ -395,45 +395,35 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task GenerateAsync_ShouldEmitDockerfileInlineInTarget(bool includeInlineOverride)
+    public async Task GenerateAsync_ShouldEmitDockerfileInlineInTarget()
     {
         // Arrange
         var chartName = $"publish-inline-{Guid.NewGuid():N}";
         _chartConfig.Dependencies[0].Alias = "publish";
         _chartConfig.Dependencies[0].Name = chartName;
-        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>();
-        if (includeInlineOverride)
-        {
-            _buildConfig.Targets["inline"] = [new TargetDefinition { Type = "publish", With = new() { ["dockerfile-inline"] = "FROM scratch" } }];
-        }
 
         var dockerfileDir = Path.Combine(".buildcharts", chartName);
         var dockerfilePath = Path.Combine(dockerfileDir, "Dockerfile");
+        var customDockerfilePath = Path.Combine(dockerfileDir, "Dockerfile.custom");
         Directory.CreateDirectory(dockerfileDir);
-        await File.WriteAllTextAsync(dockerfilePath, "FROM alpine:3.20\nRUN echo hello\n");
 
         try
         {
+            await File.WriteAllTextAsync(dockerfilePath, "FROM alpine:3.20\nRUN echo chart\n");
+            await File.WriteAllTextAsync(customDockerfilePath, "FROM alpine:3.21\nRUN echo custom\n");
+            _buildConfig.Targets["inline"] = [new TargetDefinition { Type = "publish", With = new() { ["dockerfile-inline"] = "FROM scratch" } }];
+            _buildConfig.Targets["custom"] = [new TargetDefinition { Type = "publish", With = new() { ["dockerfile"] = customDockerfilePath } }];
+
             // Act
             var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: true);
 
             // Assert
             var hcl = result.ToString();
-            if (includeInlineOverride)
-            {
-                StringAssert.Contains(hcl, "  dockerfile-inline = item[\"with.dockerfile-inline\"]");
-                StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM scratch\"");
-                StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM alpine:3.20\\nRUN echo hello\"");
-            }
-            else
-            {
-                StringAssert.Contains(hcl, "  dockerfile-inline = <<EOF");
-                StringAssert.Contains(hcl, "FROM alpine:3.20");
-                StringAssert.Contains(hcl, "RUN echo hello");
-                StringAssert.Contains(hcl, "EOF");
-            }
+            StringAssert.Contains(hcl, "  dockerfile-inline = item[\"with.dockerfile-inline\"]");
+            Assert.DoesNotContain("  dockerfile = ", hcl);
+            StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM alpine:3.20\\nRUN echo chart\\n\"");
+            StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM scratch\"");
+            StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM alpine:3.21\\nRUN echo custom\\n\"");
         }
         finally
         {
@@ -792,20 +782,6 @@ public sealed class DockerHclGeneratorTests : TestBase
 
         // Assert
         Assert.DoesNotContain("secret", result.ToString());
-    }
-
-    [TestMethod]
-    public async Task GenerateAsync_ShouldThrowDirectoryNotFoundExceptionForMissingInlineChart()
-    {
-        // Arrange
-        var chartName = $"publish-inline-missing-{Guid.NewGuid():N}";
-        _chartConfig.Dependencies[0].Name = chartName;
-
-        // Act
-        var result = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: true));
-
-        // Assert
-        StringAssert.Contains(result.Message, Path.Combine(chartName, "Dockerfile"));
     }
 
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)

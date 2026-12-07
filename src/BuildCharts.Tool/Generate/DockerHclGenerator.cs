@@ -70,20 +70,13 @@ public class DockerHclGenerator
             var hasContexts = contextKeys.Count > 0;
             var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
-            var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
-            var hasDockerfileInline = targets.Any(x => x.DockerfileInline is not null);
+            var hasDockerfile = !useInlineDockerFile && targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
+            var hasDockerfileInline = useInlineDockerFile || targets.Any(x => x.DockerfileInline is not null);
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
-
-            var chartDockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
-            string chartDockerfileInline = null;
-            if (useInlineDockerFile && !hasDockerfile && hasDockerfileInline && targets.Any(x => x.DockerfileInline is null))
-            {
-                chartDockerfileInline = (await File.ReadAllTextAsync(chartDockerfilePath)).TrimEnd();
-            }
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
@@ -217,7 +210,13 @@ public class DockerHclGenerator
 
                 if (hasDockerfileInline)
                 {
-                    var inline = item.DockerfileInline ?? chartDockerfileInline;
+                    var inline = item.DockerfileInline;
+                    if (inline is null && useInlineDockerFile)
+                    {
+                        var dockerfilePath = item.Definition.With.GetValueOrDefault("dockerfile", $".buildcharts/{chartAlias}/Dockerfile")?.ToString();
+                        inline = await File.ReadAllTextAsync(dockerfilePath);
+                    }
+
                     sb.AppendLine($"        \"with.dockerfile-inline\" = {(inline is null ? "null" : QuoteLiteral(inline))}");
                 }
 
@@ -303,13 +302,6 @@ public class DockerHclGenerator
             if (hasDockerfileInline)
             {
                 sb.AppendLine("  dockerfile-inline = item[\"with.dockerfile-inline\"]");
-            }
-            else if (useInlineDockerFile && !hasDockerfile)
-            {
-                var dockerfileContent = await File.ReadAllTextAsync(chartDockerfilePath);
-                sb.AppendLine("  dockerfile-inline = <<EOF");
-                sb.AppendLine(dockerfileContent.TrimEnd());
-                sb.AppendLine("EOF");
             }
 
             sb.AppendLine("}\n");

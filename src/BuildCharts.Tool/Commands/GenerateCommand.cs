@@ -69,6 +69,11 @@ public class GenerateCommand
             Console.WriteLine("Pulling charts...");
             await _chartManager.UpdateAsync(chartConfig, chartLock, useLockFile: useLockFile, updateChartLockFile: false, ct: ct);
 
+            if (UseInlineDockerFile)
+            {
+                await ChartValidator.ValidateConfigAsync(buildConfig, chartConfig, useInlineDockerFile: true);
+            }
+
             var plugins = PluginManager.LoadPlugins(buildConfig.Plugins);
             foreach (var plugin in plugins)
             {
