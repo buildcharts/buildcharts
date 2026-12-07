@@ -58,6 +58,19 @@ public static class ChartValidator
                 {
                     ValidateTargetContexts($"targets.{target}.with.contexts", rawContexts);
                 }
+
+                if (definition.With.TryGetValue("dockerfile-inline", out var inlineDockerfile))
+                {
+                    if (inlineDockerfile is not string content || string.IsNullOrWhiteSpace(content))
+                    {
+                        throw new InvalidOperationException($"Invalid build.yml - targets.{target}.with.dockerfile-inline must be a non-empty string.");
+                    }
+
+                    if (definition.With.ContainsKey("dockerfile"))
+                    {
+                        throw new InvalidOperationException($"Invalid build.yml - targets.{target}.with cannot specify both dockerfile and dockerfile-inline.");
+                    }
+                }
             }
         }
 
