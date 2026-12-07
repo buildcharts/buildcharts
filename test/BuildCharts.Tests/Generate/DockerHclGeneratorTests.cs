@@ -361,13 +361,53 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    public async Task GenerateAsync_ShouldEmitDockerfileInlineInTarget()
+    public async Task GenerateAsync_ShouldEmitDockerfileInlineInMatrix()
+    {
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("""
+            dockerfile-inline: |
+              FROM scratch
+              ENV DEMO="${VALUE}"
+              RUN <<EOF
+              echo '%{ literal }'
+              EOF
+            output: [type=cacheonly]
+            """);
+        _buildConfig.Targets["custom"] = [new TargetDefinition { Type = "publish", With = new() { ["dockerfile"] = "./custom/Dockerfile" } }];
+        _buildConfig.Targets["chart"] = [new TargetDefinition { Type = "publish" }];
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString();
+        var items = hcl.Split(["src  = \"custom\"", "src  = \"chart\""], StringSplitOptions.None);
+        StringAssert.Contains(items[0], "        dockerfile = null");
+        StringAssert.Contains(items[0], """
+            "with.dockerfile-inline" = "FROM scratch\nENV DEMO=\"$${VALUE}\"\nRUN <<EOF\necho '%%{ literal }'\nEOF\n"
+            """);
+        StringAssert.Contains(items[1], "        dockerfile = \"./custom/Dockerfile\"");
+        StringAssert.Contains(items[1], "        \"with.dockerfile-inline\" = null");
+        StringAssert.Contains(items[2], "        dockerfile = \"./.buildcharts/dotnet-publish/Dockerfile\"");
+        StringAssert.Contains(items[2], "        \"with.dockerfile-inline\" = null");
+        StringAssert.Contains(hcl, "  dockerfile = item.dockerfile");
+        StringAssert.Contains(hcl, "  dockerfile-inline = item[\"with.dockerfile-inline\"]");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GenerateAsync_ShouldEmitDockerfileInlineInTarget(bool includeInlineOverride)
     {
         // Arrange
         var chartName = $"publish-inline-{Guid.NewGuid():N}";
         _chartConfig.Dependencies[0].Alias = "publish";
         _chartConfig.Dependencies[0].Name = chartName;
         _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>();
+        if (includeInlineOverride)
+        {
+            _buildConfig.Targets["inline"] = [new TargetDefinition { Type = "publish", With = new() { ["dockerfile-inline"] = "FROM scratch" } }];
+        }
 
         var dockerfileDir = Path.Combine(".buildcharts", chartName);
         var dockerfilePath = Path.Combine(dockerfileDir, "Dockerfile");
@@ -381,10 +421,19 @@ public sealed class DockerHclGeneratorTests : TestBase
 
             // Assert
             var hcl = result.ToString();
-            StringAssert.Contains(hcl, "  dockerfile-inline = <<EOF");
-            StringAssert.Contains(hcl, "FROM alpine:3.20");
-            StringAssert.Contains(hcl, "RUN echo hello");
-            StringAssert.Contains(hcl, "EOF");
+            if (includeInlineOverride)
+            {
+                StringAssert.Contains(hcl, "  dockerfile-inline = item[\"with.dockerfile-inline\"]");
+                StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM scratch\"");
+                StringAssert.Contains(hcl, "        \"with.dockerfile-inline\" = \"FROM alpine:3.20\\nRUN echo hello\"");
+            }
+            else
+            {
+                StringAssert.Contains(hcl, "  dockerfile-inline = <<EOF");
+                StringAssert.Contains(hcl, "FROM alpine:3.20");
+                StringAssert.Contains(hcl, "RUN echo hello");
+                StringAssert.Contains(hcl, "EOF");
+            }
         }
         finally
         {

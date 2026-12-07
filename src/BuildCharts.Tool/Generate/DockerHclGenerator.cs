@@ -71,11 +71,24 @@ public class DockerHclGenerator
             var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
+            var hasDockerfileInline = targets.Any(x => x.DockerfileInline is not null);
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
+
+            var chartDockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
+            string chartDockerfileInline = null;
+            if (useInlineDockerFile && !hasDockerfile && targets.Any(x => x.DockerfileInline is null))
+            {
+                if (!File.Exists(chartDockerfilePath))
+                {
+                    throw new FileNotFoundException($"Missing Dockerfile: {chartDockerfilePath}");
+                }
+
+                chartDockerfileInline = (await File.ReadAllTextAsync(chartDockerfilePath)).TrimEnd();
+            }
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
@@ -195,15 +208,15 @@ public class DockerHclGenerator
                 }
 
                 // Emit dockerfile in matrix.
-                if (hasDockerfile)
+                if (hasDockerfile || hasDockerfileInline)
                 {
-                    if (item.Definition.With.TryGetValue("dockerfile", out var dockerfileValue))
+                    var dockerfile = item.Definition.With.GetValueOrDefault("dockerfile", $"./{chartDockerfilePath}");
+                    var inline = item.DockerfileInline ?? chartDockerfileInline;
+                    sb.AppendLine(inline is null ? $"        dockerfile = \"{dockerfile}\"" : "        dockerfile = null");
+
+                    if (hasDockerfileInline)
                     {
-                        sb.AppendLine($"        dockerfile = \"{dockerfileValue}\"");
-                    }
-                    else
-                    {
-                        sb.AppendLine($"        dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
+                        sb.AppendLine($"        \"with.dockerfile-inline\" = {(inline is null ? "null" : QuoteLiteral(inline))}");
                     }
                 }
 
@@ -277,29 +290,24 @@ public class DockerHclGenerator
                 sb.AppendLine("  allow = \"${item.allow}\"");
             }
 
-            if (useInlineDockerFile && !hasDockerfile)
+            if (hasDockerfileInline)
             {
-                var dockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
-                if (!File.Exists(dockerfilePath))
-                {
-                    throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}");
-                }
-
-                var dockerfileContent = await File.ReadAllTextAsync(dockerfilePath);
+                sb.AppendLine("  dockerfile = item.dockerfile");
+                sb.AppendLine("  dockerfile-inline = item[\"with.dockerfile-inline\"]");
+            }
+            else if (chartDockerfileInline is not null)
+            {
                 sb.AppendLine("  dockerfile-inline = <<EOF");
-                sb.AppendLine(dockerfileContent.TrimEnd());
+                sb.AppendLine(chartDockerfileInline);
                 sb.AppendLine("EOF");
+            }
+            else if (hasDockerfile)
+            {
+                sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
             }
             else
             {
-                if (hasDockerfile)
-                {
-                    sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
-                }
-                else
-                {
-                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
-                }
+                sb.AppendLine($"  dockerfile = \"./{chartDockerfilePath}\"");
             }
 
             sb.AppendLine("}\n");
@@ -405,7 +413,12 @@ public class DockerHclGenerator
 
     private static string QuoteLiteral(string value)
     {
-        return "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
+        return "\"" + Escape(value)
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n")
+            .Replace("\t", "\\t")
+            .Replace("${", "$${")
+            .Replace("%{", "%%{") + "\"";
     }
 
     private static string Escape(string value)
@@ -498,6 +511,8 @@ public class DockerHclGenerator
 
     private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
     {
+        public string DockerfileInline { get; } = Definition.With.GetValueOrDefault("dockerfile-inline") as string;
+
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];

@@ -97,8 +97,14 @@
         "with": {
           "type": "object",
           "additionalProperties": true,
+          "not": { "required": ["dockerfile", "dockerfile-inline"] },
           "properties": {
             "contexts": { "$ref": "#/$defs/contextMap" },
+            "dockerfile-inline": {
+              "description": "Dockerfile contents to pass directly to Docker Bake.",
+              "type": "string",
+              "pattern": "\\S"
+            },
             "output": {
               "type": "array",
               "items": { "type": "string" }

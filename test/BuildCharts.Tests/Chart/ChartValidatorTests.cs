@@ -179,6 +179,30 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(null, false, "must be a non-empty string")]
+    [DataRow("", false, "must be a non-empty string")]
+    [DataRow(" \t", false, "must be a non-empty string")]
+    [DataRow(42, false, "must be a non-empty string")]
+    [DataRow("FROM scratch", true, "cannot specify both dockerfile and dockerfile-inline")]
+    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenInlineDockerfileIsInvalid(object content, bool hasDockerfile, string expectedMessage)
+    {
+        // Arrange
+        var target = _buildConfig.Targets["buildcharts.sln"][0];
+        target.With["dockerfile-inline"] = content;
+        if (hasDockerfile)
+        {
+            target.With["dockerfile"] = "Dockerfile";
+        }
+
+        // Act
+        var result = Assert.Throws<InvalidOperationException>(() => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig));
+
+        // Assert
+        StringAssert.Contains(result.Message, "targets.buildcharts.sln.with");
+        StringAssert.Contains(result.Message, expectedMessage);
+    }
+
+    [TestMethod]
     public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenUnknownTargetTypeExists()
     {
         // Arrange
