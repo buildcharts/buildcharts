@@ -50,28 +50,29 @@ public class DockerHclGenerator
 
         // Emit targets as matrix per type.
         var groupedTargetsByType = buildConfig.Targets
-            .SelectMany(kvp => kvp.Value.Select(def => (kvp.Key, Definition: def)))
-            .GroupBy(x => x.Definition.Type)
+            .SelectMany(kvp => kvp.Value.Select(def => new { kvp.Key, def }))
+            .GroupBy(x => x.def.Type)
             .ToList();
 
         foreach (var targetGroup in groupedTargetsByType)
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var typeTargets = CollectTypeTargets(buildConfig, type, targetGroup);
+            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
+            var typeTarget = CollectTypeTarget(buildConfig, type);
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type, typeTargets);
+            var typeContexts = CollectTypeContexts(buildConfig, type, targets, typeTarget);
 
-            var argKeys = CollectArgKeys(typeTargets);
-            var contextKeys = CollectContextKeys(typeTargets);
+            var argKeys = CollectArgKeys(targets);
+            var contextKeys = CollectContextKeys(targets);
 
             var hasArgs = argKeys.Count > 0;
             var hasContexts = contextKeys.Count > 0;
-            var hasTags = typeTargets.Any(x => x.Definition.With.ContainsKey("tags"));
-            var hasAllow = typeTargets.Any(x => x.Definition.With.ContainsKey("allow"));
-            var hasDockerfile = typeTargets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
-            var hasOutput = typeTargets.Any(x => x.Definition.With.ContainsKey("output"));
-            var hasSecrets = typeTargets.Any(x => x.Secrets.Length > 0);
+            var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
+            var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
+            var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
+            var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
+            var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
@@ -124,7 +125,7 @@ public class DockerHclGenerator
             sb.AppendLine("  matrix = {");
             sb.AppendLine("    item = [");
 
-            foreach (var item in typeTargets)
+            foreach (var item in targets)
             {
                 var targetName = CreateUniqueName(buildConfig, item.Key, type);
 
@@ -137,7 +138,7 @@ public class DockerHclGenerator
                     sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", item.Secrets.Select(QuoteLiteral))}]");
                 }
 
-                sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.TargetStage)}");
+                sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.ResolveTargetStage(typeTarget))}");
 
                 // Emit output in matrix.
                 if (hasOutput)
@@ -416,10 +417,10 @@ public class DockerHclGenerator
             .Replace("\"", "\\\"");
     }
 
-    private static List<TargetItem> CollectTypeTargets(BuildConfig buildConfig, string type, IEnumerable<(string Key, TargetDefinition Definition)> targetGroup)
+    private static string CollectTypeTarget(BuildConfig buildConfig, string type)
     {
-        var typeTarget = buildConfig.Types.GetValueOrDefault(type)?.Target;
-        return targetGroup.Select(item => new TargetItem(item.Key, item.Definition, typeTarget)).ToList();
+        var target = buildConfig.Types.GetValueOrDefault(type)?.Target;
+        return string.IsNullOrWhiteSpace(target) ? type : target;
     }
 
     private static Dictionary<string, List<string>> CollectTypeMatrix(BuildConfig buildConfig, string type)
@@ -446,7 +447,7 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets, string typeTarget)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
@@ -460,12 +461,12 @@ public class DockerHclGenerator
         // Bake uses one contexts expression for the matrix. An item can override build,
         // and the implicit context must not shadow a Dockerfile stage named build.
         var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
-        var hasBuildStage = hasImplicitBuild && targets.Any(item => item.TargetStage.Equals("build", StringComparison.OrdinalIgnoreCase));
+        var hasBuildStage = hasImplicitBuild && targets.Any(item => item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase));
         if ((hasBuildOverride || hasBuildStage) && result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
-                if (!hasImplicitBuild || !item.TargetStage.Equals("build", StringComparison.OrdinalIgnoreCase))
+                if (!hasImplicitBuild || !item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
                 {
                     item.Contexts.TryAdd("build", defaultBuild);
                 }
@@ -509,17 +510,15 @@ public class DockerHclGenerator
         return name;
     }
 
-    private sealed class TargetItem(string key, TargetDefinition definition, string typeTarget)
+    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
     {
-        public string Key { get; } = key;
-        public TargetDefinition Definition { get; } = definition;
-        public string TargetStage { get; } = !string.IsNullOrWhiteSpace(definition.Target) ? definition.Target
-            : !string.IsNullOrWhiteSpace(typeTarget) ? typeTarget
-            : definition.Type;
-        public Dictionary<string, object> Args { get; } = ExtractArgs(definition.With);
-        public Dictionary<string, string> Contexts { get; } = ExtractContexts(definition.With);
-        public string[] Secrets { get; } = definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
+        public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
+
+        public string ResolveTargetStage(string typeTarget)
+        {
+            return string.IsNullOrWhiteSpace(Definition.Target) ? typeTarget : Definition.Target;
+        }
     }
 }
