@@ -135,6 +135,7 @@ jobs:
 - Running `buildcharts generate` inspects build metadata in `build.yml` and produces a Docker Bake configuration file: `docker-bake.hcl`.
   - Each entry with `type: docker` is resolved using the chart identified by `alias: docker`.
   - Dockerfiles defined within each chart are referenced directly in the generated Bake configuration.
+  - Set `types.<alias>.target` in `build.yml` to select a Dockerfile stage with a different name. For example, `types: { dotnet-build: { target: build } }` selects the `build` stage of the chart aliased as `dotnet-build`.
 - Execute the build using `docker buildx bake`.
   - Builds run inside Docker, ensuring isolated and reproducible environments.
   - Uses **high-level builds** with [Buildx Bake](https://docs.docker.com/build/bake/) configurations using BuildKit from the [Moby project](https://github.com/moby/moby).

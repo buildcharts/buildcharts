@@ -47,6 +47,11 @@ public static class ChartValidator
 
         foreach (var (type, typeDefinition) in buildConfig.Types)
         {
+            if (typeDefinition.Target is not null && string.IsNullOrWhiteSpace(typeDefinition.Target))
+            {
+                throw new InvalidOperationException($"Invalid build.yml - types.{type}.target must not be empty.");
+            }
+
             ValidateContextEntries($"types.{type}.contexts", typeDefinition.Contexts);
         }
 

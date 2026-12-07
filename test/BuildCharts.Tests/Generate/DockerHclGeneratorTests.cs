@@ -766,6 +766,42 @@ public sealed class DockerHclGeneratorTests : TestBase
         }
     }
 
+    [TestMethod]
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage()
+    {
+        // Arrange
+        var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
+            types:
+              dotnet-build:
+                target: build
+            targets:
+              pom.xml: build
+              idp.slnx: dotnet-build
+              Idp.Tests.csproj: test
+            """);
+        var chartConfig = ConfigurationManager.Deserializer.Deserialize<ChartConfig>("""
+            dependencies:
+              - name: java-build
+                alias: build
+              - name: dotnet-build
+                alias: dotnet-build
+              - name: dotnet-test
+                alias: test
+            """);
+
+        // Act
+        var result = await Sut.GenerateAsync(buildConfig, chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var blocks = result.ToString().Split(["target \"dotnet-build\" {", "target \"test\" {"], StringSplitOptions.None);
+        StringAssert.Contains(blocks[0], "  dockerfile = \"./.buildcharts/java-build/Dockerfile\"");
+        StringAssert.Contains(blocks[1], "  target = \"build\"");
+        StringAssert.Contains(blocks[1], "  dockerfile = \"./.buildcharts/dotnet-build/Dockerfile\"");
+        Assert.DoesNotContain("    build = \"target:build\"", blocks[1]);
+        StringAssert.Contains(blocks[2], "  target = \"test\"");
+        StringAssert.Contains(blocks[2], "    build = \"target:build\"");
+    }
+
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
     {
         var expected = matrixValues.

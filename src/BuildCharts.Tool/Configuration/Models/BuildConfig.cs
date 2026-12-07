@@ -24,6 +24,7 @@ public class TargetDefinition
 
 public class TypeMatrixDefinition
 {
+    public string Target { get; set; }
     public Dictionary<string, string> Contexts { get; set; } = [];
     public Dictionary<string, List<string>> Matrix { get; set; } = [];
 }

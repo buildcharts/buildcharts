@@ -59,9 +59,10 @@ public class DockerHclGenerator
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
+            var targetStage = buildConfig.Types.GetValueOrDefault(type)?.Target ?? type;
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type, targets);
+            var typeContexts = CollectTypeContexts(buildConfig, type, targetStage, targets);
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -79,7 +80,7 @@ public class DockerHclGenerator
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
-            sb.AppendLine($"  target = \"{type}\"");
+            sb.AppendLine($"  target = {QuoteLiteral(targetStage)}");
 
             if (hasTypeMatrix)
             {
@@ -439,12 +440,13 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, string targetStage, IReadOnlyList<TargetItem> targets)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
 
-        if (type != "build")
+        // A named context can shadow a Dockerfile stage with the same name.
+        if (type != "build" && !targetStage.Equals("build", StringComparison.OrdinalIgnoreCase))
         {
             result.TryAdd("build", "target:build");
         }

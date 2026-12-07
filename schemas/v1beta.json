@@ -129,6 +129,11 @@
       "additionalProperties": false,
       "unevaluatedProperties": false,
       "properties": {
+        "target": {
+          "description": "Dockerfile stage to build. Defaults to the chart alias.",
+          "type": "string",
+          "pattern": "\\S"
+        },
         "contexts": { "$ref": "#/$defs/contextMap" },
         "matrix": {
           "type": "object",
