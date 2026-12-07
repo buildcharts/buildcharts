@@ -58,9 +58,10 @@ public class DockerHclGenerator
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var defaultTargetStage = ExtractTarget(buildConfig.Types.GetValueOrDefault(type)?.Target, type);
+            var configuredTargetStage = buildConfig.Types.GetValueOrDefault(type)?.Target;
+            var defaultTargetStage = string.IsNullOrWhiteSpace(configuredTargetStage) ? type : configuredTargetStage;
             var targets = targetGroup
-                .Select(x => new TargetItem(x.Key, x.def, ExtractTarget(x.def.Target, defaultTargetStage)))
+                .Select(x => new TargetItem(x.Key, x.def, string.IsNullOrWhiteSpace(x.def.Target) ? defaultTargetStage : x.def.Target))
                 .ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
@@ -377,11 +378,6 @@ public class DockerHclGenerator
         }
 
         return outputs.Cast<string>();
-    }
-
-    private static string ExtractTarget(string target, string fallback)
-    {
-        return string.IsNullOrWhiteSpace(target) ? fallback : target;
     }
 
     private static string FormatArgValue(IReadOnlyDictionary<string, object> args, string key)
