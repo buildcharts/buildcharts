@@ -59,7 +59,7 @@ public class DockerHclGenerator
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
             var targetOverride = buildConfig.Types.GetValueOrDefault(type)?.Target is { } stage && !string.IsNullOrWhiteSpace(stage) ? stage : type;
-            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, string.IsNullOrWhiteSpace(x.def.Target) ? targetOverride : x.def.Target)).ToList();
+            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, targetOverride)).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type, targets);
@@ -517,11 +517,14 @@ public class DockerHclGenerator
         return name;
     }
 
-    private record TargetItem(string Key, TargetDefinition Definition, string TargetStage)
+    private sealed class TargetItem(string key, TargetDefinition definition, string targetOverride)
     {
-        public Dictionary<string, object> Args { get; } = ExtractArgs(Definition.With);
-        public Dictionary<string, string> Contexts { get; } = ExtractContexts(Definition.With);
-        public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
+        public string Key { get; } = key;
+        public TargetDefinition Definition { get; } = definition;
+        public string TargetStage { get; } = string.IsNullOrWhiteSpace(definition.Target) ? targetOverride : definition.Target;
+        public Dictionary<string, object> Args { get; } = ExtractArgs(definition.With);
+        public Dictionary<string, string> Contexts { get; } = ExtractContexts(definition.With);
+        public string[] Secrets { get; } = definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
     }
