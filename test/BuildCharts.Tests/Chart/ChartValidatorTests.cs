@@ -179,21 +179,6 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("")]
-    [DataRow(" ")]
-    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenTargetStageIsBlank(string stage)
-    {
-        // Arrange
-        _buildConfig.Targets["buildcharts.sln"][0].Target = stage;
-
-        // Act
-        var result = Assert.Throws<InvalidOperationException>(() => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig));
-
-        // Assert
-        StringAssert.Contains(result.Message, "targets.buildcharts.sln.target must not be empty");
-    }
-
-    [TestMethod]
     public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenUnknownTargetTypeExists()
     {
         // Arrange

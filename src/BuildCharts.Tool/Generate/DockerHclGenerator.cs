@@ -58,8 +58,14 @@ public class DockerHclGenerator
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var defaultTargetStage = buildConfig.Types.GetValueOrDefault(type)?.Target ?? type;
-            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, x.def.Target ?? defaultTargetStage, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
+            var configuredTargetStage = buildConfig.Types.GetValueOrDefault(type)?.Target;
+            var defaultTargetStage = string.IsNullOrWhiteSpace(configuredTargetStage) ? type : configuredTargetStage;
+            var targets = targetGroup.Select(x => new TargetItem(
+                x.Key,
+                x.def,
+                string.IsNullOrWhiteSpace(x.def.Target) ? defaultTargetStage : x.def.Target,
+                ExtractArgs(x.def.With),
+                ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type, targets);
@@ -73,7 +79,7 @@ public class DockerHclGenerator
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
-            var hasTargetOverride = targets.Any(x => x.Definition.Target is not null);
+            var hasTargetOverride = targets.Any(x => x.TargetStage != defaultTargetStage);
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;

@@ -119,8 +119,7 @@
       "required": ["type"]
     },
     "dockerfileStage": {
-      "type": "string",
-      "pattern": "\\S"
+      "type": ["string", "null"]
     },
     "contextMap": {
       "type": "object",

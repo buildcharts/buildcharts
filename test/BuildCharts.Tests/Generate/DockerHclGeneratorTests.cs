@@ -798,7 +798,10 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTypeDefaultIsSet()
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow(" ")]
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideIsBlank(string target)
     {
         // Arrange
         var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
@@ -810,6 +813,8 @@ public sealed class DockerHclGeneratorTests : TestBase
               idp.slnx: dotnet-build
               Idp.Tests.csproj: test
             """);
+        buildConfig.Targets["idp.slnx"][0].Target = target;
+        buildConfig.Types["test"] = new TypeMatrixDefinition { Target = target };
         var chartConfig = ConfigurationManager.Deserializer.Deserialize<ChartConfig>("""
             dependencies:
               - name: java-build
