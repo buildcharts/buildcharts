@@ -11,7 +11,7 @@ namespace BuildCharts.Tool.Chart;
 
 public static class ChartValidator
 {
-    public static Task ValidateConfigAsync(BuildConfig buildConfig, ChartConfig chartConfig, bool useInlineDockerFile = false)
+    public static Task ValidateConfigAsync(BuildConfig buildConfig, ChartConfig chartConfig)
     {
         var totalBuildTargets = buildConfig.Targets.SelectMany(x => x.Value).Count(x => x.Type == "build");
         if (totalBuildTargets == 0)
@@ -75,21 +75,21 @@ public static class ChartValidator
             }
         }
 
-        if (useInlineDockerFile)
+        return Task.CompletedTask;
+    }
+
+    public static void ValidateInlineDockerfiles(BuildConfig buildConfig, ChartConfig chartConfig)
+    {
+        var fileTargets = buildConfig.Targets.Values.SelectMany(x => x).Where(x => !x.With.ContainsKey("dockerfile-inline"));
+        foreach (var target in fileTargets)
         {
-            var fileTargets = buildConfig.Targets.Values.SelectMany(x => x).Where(x => !x.With.ContainsKey("dockerfile-inline"));
-            foreach (var target in fileTargets)
+            var chart = chartConfig.Dependencies.FirstOrDefault(x => x.Alias.Equals(target.Type, StringComparison.OrdinalIgnoreCase));
+            var dockerfilePath = target.With.GetValueOrDefault("dockerfile", $".buildcharts/{chart?.Name}/Dockerfile")?.ToString();
+            if (!File.Exists(dockerfilePath))
             {
-                var chart = chartConfig.Dependencies.FirstOrDefault(x => x.Alias.Equals(target.Type, StringComparison.OrdinalIgnoreCase));
-                var dockerfilePath = target.With.GetValueOrDefault("dockerfile", $".buildcharts/{chart?.Name}/Dockerfile")?.ToString();
-                if (!File.Exists(dockerfilePath))
-                {
-                    throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}", dockerfilePath);
-                }
+                throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}", dockerfilePath);
             }
         }
-
-        return Task.CompletedTask;
     }
 
     public static Task ValidateLockFileAsync(ChartConfig chartConfig, ChartLock chartLock, bool useLockFile, CancellationToken ct = default)

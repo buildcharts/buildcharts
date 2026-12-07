@@ -71,7 +71,7 @@ public class GenerateCommand
 
             if (UseInlineDockerFile)
             {
-                await ChartValidator.ValidateConfigAsync(buildConfig, chartConfig, useInlineDockerFile: true);
+                ChartValidator.ValidateInlineDockerfiles(buildConfig, chartConfig);
             }
 
             var plugins = PluginManager.LoadPlugins(buildConfig.Plugins);
