@@ -94,6 +94,10 @@
             }
           ]
         },
+        "target": {
+          "$ref": "#/$defs/dockerfileStage",
+          "description": "Dockerfile stage to build for this entry. Overrides the default for its type."
+        },
         "with": {
           "type": "object",
           "additionalProperties": true,
@@ -114,6 +118,10 @@
       },
       "required": ["type"]
     },
+    "dockerfileStage": {
+      "type": "string",
+      "pattern": "\\S"
+    },
     "contextMap": {
       "type": "object",
       "description": "Docker Bake named contexts.",
@@ -130,9 +138,8 @@
       "unevaluatedProperties": false,
       "properties": {
         "target": {
-          "description": "Dockerfile stage to build. Defaults to the chart alias.",
-          "type": "string",
-          "pattern": "\\S"
+          "$ref": "#/$defs/dockerfileStage",
+          "description": "Default Dockerfile stage for this type. Defaults to the chart alias."
         },
         "contexts": { "$ref": "#/$defs/contextMap" },
         "matrix": {

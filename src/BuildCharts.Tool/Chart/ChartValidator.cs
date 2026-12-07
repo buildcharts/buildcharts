@@ -47,11 +47,7 @@ public static class ChartValidator
 
         foreach (var (type, typeDefinition) in buildConfig.Types)
         {
-            if (typeDefinition.Target is not null && string.IsNullOrWhiteSpace(typeDefinition.Target))
-            {
-                throw new InvalidOperationException($"Invalid build.yml - types.{type}.target must not be empty.");
-            }
-
+            ValidateTargetStage($"types.{type}.target", typeDefinition.Target);
             ValidateContextEntries($"types.{type}.contexts", typeDefinition.Contexts);
         }
 
@@ -59,6 +55,7 @@ public static class ChartValidator
         {
             foreach (var definition in definitions)
             {
+                ValidateTargetStage($"targets.{target}.target", definition.Target);
                 if (definition.With.TryGetValue("contexts", out var rawContexts))
                 {
                     ValidateTargetContexts($"targets.{target}.with.contexts", rawContexts);
@@ -164,6 +161,14 @@ public static class ChartValidator
         return string.IsNullOrWhiteSpace(repository)
             ? string.Empty
             : repository.Trim().TrimEnd('/');
+    }
+
+    private static void ValidateTargetStage(string location, string stage)
+    {
+        if (stage is not null && string.IsNullOrWhiteSpace(stage))
+        {
+            throw new InvalidOperationException($"Invalid build.yml - {location} must not be empty.");
+        }
     }
 
     private static void ValidateTargetContexts(string location, object rawContexts)

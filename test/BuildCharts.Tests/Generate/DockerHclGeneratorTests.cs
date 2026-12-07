@@ -767,7 +767,38 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage()
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideExists()
+    {
+        // Arrange
+        var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
+            types:
+              publish:
+                target: build
+            targets:
+              App.slnx: publish
+              Tools.slnx:
+                type: publish
+                target: package
+                with:
+                  args:
+                    target: artifact
+            """);
+
+        // Act
+        var result = await Sut.GenerateAsync(buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString().ReplaceLineEndings("\n");
+        StringAssert.Contains(hcl, "  target = item[\"target.stage\"]");
+        StringAssert.Contains(hcl, "        src  = \"App.slnx\"\n        \"target.stage\" = \"build\"");
+        StringAssert.Contains(hcl, "        src  = \"Tools.slnx\"\n        \"target.stage\" = \"package\"");
+        StringAssert.Contains(hcl, "        target = \"artifact\"");
+        StringAssert.Contains(hcl, "    TARGET = \"${item.target}\"");
+        AssertBuildContexts(hcl, "${item.contexts.build}", "", "target:build");
+    }
+
+    [TestMethod]
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTypeDefaultIsSet()
     {
         // Arrange
         var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""

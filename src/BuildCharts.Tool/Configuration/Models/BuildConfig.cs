@@ -19,6 +19,7 @@ public class VariableDefinition
 public class TargetDefinition
 {
     public string Type { get; set; }
+    public string Target { get; set; }
     public Dictionary<string, object> With { get; set; } = new();
 }
 

@@ -58,11 +58,11 @@ public class DockerHclGenerator
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
-            var targetStage = buildConfig.Types.GetValueOrDefault(type)?.Target ?? type;
+            var defaultTargetStage = buildConfig.Types.GetValueOrDefault(type)?.Target ?? type;
+            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, x.def.Target ?? defaultTargetStage, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type, targetStage, targets);
+            var typeContexts = CollectTypeContexts(buildConfig, type, targets);
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -73,6 +73,7 @@ public class DockerHclGenerator
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
+            var hasTargetOverride = targets.Any(x => x.Definition.Target is not null);
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
@@ -80,7 +81,7 @@ public class DockerHclGenerator
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
-            sb.AppendLine($"  target = {QuoteLiteral(targetStage)}");
+            sb.AppendLine(hasTargetOverride ? "  target = item[\"target.stage\"]" : $"  target = {QuoteLiteral(defaultTargetStage)}");
 
             if (hasTypeMatrix)
             {
@@ -133,6 +134,11 @@ public class DockerHclGenerator
                 sb.AppendLine("      {");
                 sb.AppendLine($"        name = \"{targetName}\",");
                 sb.AppendLine($"        src  = \"{item.Key}\"");
+
+                if (hasTargetOverride)
+                {
+                    sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.TargetStage)}");
+                }
 
                 if (hasSecrets)
                 {
@@ -440,15 +446,26 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, string targetStage, IReadOnlyList<TargetItem> targets)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
 
         // A named context can shadow a Dockerfile stage with the same name.
-        if (type != "build" && !targetStage.Equals("build", StringComparison.OrdinalIgnoreCase))
+        if (type != "build" && !result.ContainsKey("build"))
         {
-            result.TryAdd("build", "target:build");
+            var consumers = targets.Where(item => !item.TargetStage.Equals("build", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (consumers.Count == targets.Count)
+            {
+                result.Add("build", "target:build");
+            }
+            else
+            {
+                foreach (var item in consumers)
+                {
+                    item.Contexts.TryAdd("build", "target:build");
+                }
+            }
         }
 
         // Bake uses one contexts expression for the whole matrix. If one item overrides
@@ -498,7 +515,7 @@ public class DockerHclGenerator
         return name;
     }
 
-    private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
+    private record TargetItem(string Key, TargetDefinition Definition, string TargetStage, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
     {
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
