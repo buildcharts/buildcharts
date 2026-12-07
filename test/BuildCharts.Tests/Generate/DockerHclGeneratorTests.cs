@@ -813,9 +813,11 @@ public sealed class DockerHclGeneratorTests : TestBase
 
         // Assert
         var blocks = result.ToString().Split("target \"test\" {");
-        StringAssert.Contains(blocks[0], "  target = \"build\"");
+        StringAssert.Contains(blocks[0], "  target = item[\"target.stage\"]");
+        StringAssert.Contains(blocks[0], "        \"target.stage\" = \"build\"");
         Assert.DoesNotContain("    build = \"target:build\"", blocks[0]);
-        StringAssert.Contains(blocks[1], "  target = \"test\"");
+        StringAssert.Contains(blocks[1], "  target = item[\"target.stage\"]");
+        StringAssert.Contains(blocks[1], "        \"target.stage\" = \"test\"");
         StringAssert.Contains(blocks[1], "    build = \"target:build\"");
     }
 
