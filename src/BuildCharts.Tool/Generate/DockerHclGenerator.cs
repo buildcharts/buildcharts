@@ -75,7 +75,7 @@ public class DockerHclGenerator
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
             var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
-            var hasTargetOverride = targets.Any(x => x.TargetStage != defaultTargetStage);
+            var hasTarget = targets.Any(x => x.TargetStage != defaultTargetStage);
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
@@ -83,7 +83,7 @@ public class DockerHclGenerator
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
-            sb.AppendLine(hasTargetOverride ? "  target = item[\"target.stage\"]" : $"  target = {QuoteLiteral(defaultTargetStage)}");
+            sb.AppendLine(hasTarget ? "  target = item[\"target.stage\"]" : $"  target = {QuoteLiteral(defaultTargetStage)}");
 
             if (hasTypeMatrix)
             {
@@ -137,7 +137,7 @@ public class DockerHclGenerator
                 sb.AppendLine($"        name = \"{targetName}\",");
                 sb.AppendLine($"        src  = \"{item.Key}\"");
 
-                if (hasTargetOverride)
+                if (hasTarget)
                 {
                     sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.TargetStage)}");
                 }
