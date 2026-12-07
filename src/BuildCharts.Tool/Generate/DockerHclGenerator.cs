@@ -58,7 +58,7 @@ public class DockerHclGenerator
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var typeTargets = CollectTypeTargets(buildConfig, targetGroup);
+            var typeTargets = CollectTypeTargets(buildConfig, type, targetGroup);
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type, typeTargets);
 
@@ -416,9 +416,9 @@ public class DockerHclGenerator
             .Replace("\"", "\\\"");
     }
 
-    private static List<TargetItem> CollectTypeTargets(BuildConfig buildConfig, IGrouping<string, (string Key, TargetDefinition Definition)> targetGroup)
+    private static List<TargetItem> CollectTypeTargets(BuildConfig buildConfig, string type, IEnumerable<(string Key, TargetDefinition Definition)> targetGroup)
     {
-        var typeTarget = buildConfig.Types.GetValueOrDefault(targetGroup.Key)?.Target;
+        var typeTarget = buildConfig.Types.GetValueOrDefault(type)?.Target;
         return targetGroup.Select(item => new TargetItem(item.Key, item.Definition, typeTarget)).ToList();
     }
 
