@@ -382,7 +382,7 @@ public sealed class DockerHclGeneratorTests : TestBase
         // Assert
         var hcl = result.ToString();
         var items = hcl.Split(["src  = \"custom\"", "src  = \"chart\""], StringSplitOptions.None);
-        StringAssert.Contains(items[0], "        dockerfile = null");
+        StringAssert.Contains(items[0], "        dockerfile = \"./.buildcharts/dotnet-publish/Dockerfile\"");
         StringAssert.Contains(items[0], """
             "with.dockerfile-inline" = "FROM scratch\nENV DEMO=\"$${VALUE}\"\nRUN <<EOF\necho '%%{ literal }'\nEOF\n"
             """);
@@ -390,7 +390,7 @@ public sealed class DockerHclGeneratorTests : TestBase
         StringAssert.Contains(items[1], "        \"with.dockerfile-inline\" = null");
         StringAssert.Contains(items[2], "        dockerfile = \"./.buildcharts/dotnet-publish/Dockerfile\"");
         StringAssert.Contains(items[2], "        \"with.dockerfile-inline\" = null");
-        StringAssert.Contains(hcl, "  dockerfile = item.dockerfile");
+        StringAssert.Contains(hcl, "  dockerfile = \"${item.dockerfile}\"");
         StringAssert.Contains(hcl, "  dockerfile-inline = item[\"with.dockerfile-inline\"]");
     }
 

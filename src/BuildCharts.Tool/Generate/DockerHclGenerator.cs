@@ -203,14 +203,9 @@ public class DockerHclGenerator
                 }
 
                 // Emit dockerfile in matrix.
-                if (hasDockerfile || hasDockerfileInline)
+                if (hasDockerfile)
                 {
-                    var inline = item.DockerfileInline ?? chartDockerfileInline;
-                    if (inline is not null)
-                    {
-                        sb.AppendLine("        dockerfile = null");
-                    }
-                    else if (item.Definition.With.TryGetValue("dockerfile", out var dockerfileValue))
+                    if (item.Definition.With.TryGetValue("dockerfile", out var dockerfileValue))
                     {
                         sb.AppendLine($"        dockerfile = \"{dockerfileValue}\"");
                     }
@@ -218,11 +213,12 @@ public class DockerHclGenerator
                     {
                         sb.AppendLine($"        dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
                     }
+                }
 
-                    if (hasDockerfileInline)
-                    {
-                        sb.AppendLine($"        \"with.dockerfile-inline\" = {(inline is null ? "null" : QuoteLiteral(inline))}");
-                    }
+                if (hasDockerfileInline)
+                {
+                    var inline = item.DockerfileInline ?? chartDockerfileInline;
+                    sb.AppendLine($"        \"with.dockerfile-inline\" = {(inline is null ? "null" : QuoteLiteral(inline))}");
                 }
 
                 sb.AppendLine("      },");
@@ -295,12 +291,7 @@ public class DockerHclGenerator
                 sb.AppendLine("  allow = \"${item.allow}\"");
             }
 
-            if (hasDockerfileInline)
-            {
-                sb.AppendLine("  dockerfile = item.dockerfile");
-                sb.AppendLine("  dockerfile-inline = item[\"with.dockerfile-inline\"]");
-            }
-            else if (chartDockerfileInline is not null)
+            if (chartDockerfileInline is not null && !hasDockerfileInline)
             {
                 sb.AppendLine("  dockerfile-inline = <<EOF");
                 sb.AppendLine(chartDockerfileInline);
@@ -313,6 +304,11 @@ public class DockerHclGenerator
             else
             {
                 sb.AppendLine($"  dockerfile = \"./{chartDockerfilePath}\"");
+            }
+
+            if (hasDockerfileInline)
+            {
+                sb.AppendLine("  dockerfile-inline = item[\"with.dockerfile-inline\"]");
             }
 
             sb.AppendLine("}\n");
