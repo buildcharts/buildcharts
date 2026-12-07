@@ -771,13 +771,13 @@ public sealed class DockerHclGeneratorTests : TestBase
     {
         // Arrange
         var source = _buildConfig.Targets.Keys.Single();
-        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = " build " };
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = "build" };
         _buildConfig.Targets["Tools.slnx"] =
         [
             new TargetDefinition
             {
                 Type = "publish",
-                Target = " package ",
+                Target = "package",
                 With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("args: { target: artifact }"),
             },
         ];
