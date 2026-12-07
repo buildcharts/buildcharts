@@ -58,20 +58,20 @@ public class DockerHclGenerator
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var targets = CollectTypeTargets(buildConfig, targetGroup);
+            var typeTargets = CollectTypeTargets(buildConfig, targetGroup);
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type, targets);
+            var typeContexts = CollectTypeContexts(buildConfig, type, typeTargets);
 
-            var argKeys = CollectArgKeys(targets);
-            var contextKeys = CollectContextKeys(targets);
+            var argKeys = CollectArgKeys(typeTargets);
+            var contextKeys = CollectContextKeys(typeTargets);
 
             var hasArgs = argKeys.Count > 0;
             var hasContexts = contextKeys.Count > 0;
-            var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
-            var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
-            var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
-            var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
-            var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
+            var hasTags = typeTargets.Any(x => x.Definition.With.ContainsKey("tags"));
+            var hasAllow = typeTargets.Any(x => x.Definition.With.ContainsKey("allow"));
+            var hasDockerfile = typeTargets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
+            var hasOutput = typeTargets.Any(x => x.Definition.With.ContainsKey("output"));
+            var hasSecrets = typeTargets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
             var hasTypeContexts = typeContexts.Count > 0;
             var matrixSuffix = string.Join("_", typeMatrix.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => $"${{{k}}}"));
@@ -124,7 +124,7 @@ public class DockerHclGenerator
             sb.AppendLine("  matrix = {");
             sb.AppendLine("    item = [");
 
-            foreach (var item in targets)
+            foreach (var item in typeTargets)
             {
                 var targetName = CreateUniqueName(buildConfig, item.Key, type);
 
