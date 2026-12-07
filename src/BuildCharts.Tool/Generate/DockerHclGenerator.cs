@@ -70,7 +70,8 @@ public class DockerHclGenerator
             var hasContexts = contextKeys.Count > 0;
             var hasTags = targets.Any(x => x.Definition.With.ContainsKey("tags"));
             var hasAllow = targets.Any(x => x.Definition.With.ContainsKey("allow"));
-            var hasDockerfile = targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
+            var hasDockerfile = !useInlineDockerFile && targets.Any(x => x.Definition.With.ContainsKey("dockerfile"));
+            var hasDockerfileInline = useInlineDockerFile || targets.Any(x => x.DockerfileInline is not null);
             var hasOutput = targets.Any(x => x.Definition.With.ContainsKey("output"));
             var hasSecrets = targets.Any(x => x.Secrets.Length > 0);
             var hasTypeMatrix = typeMatrix.Count > 0;
@@ -207,6 +208,18 @@ public class DockerHclGenerator
                     }
                 }
 
+                if (hasDockerfileInline)
+                {
+                    var inline = item.DockerfileInline;
+                    if (inline is null && useInlineDockerFile)
+                    {
+                        var dockerfilePath = item.Definition.With.GetValueOrDefault("dockerfile", $".buildcharts/{chartAlias}/Dockerfile")?.ToString();
+                        inline = await File.ReadAllTextAsync(dockerfilePath);
+                    }
+
+                    sb.AppendLine($"        \"with.dockerfile-inline\" = {(inline is null ? "null" : QuoteLiteral(inline))}");
+                }
+
                 sb.AppendLine("      },");
             }
 
@@ -277,29 +290,18 @@ public class DockerHclGenerator
                 sb.AppendLine("  allow = \"${item.allow}\"");
             }
 
-            if (useInlineDockerFile && !hasDockerfile)
+            if (hasDockerfile)
             {
-                var dockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
-                if (!File.Exists(dockerfilePath))
-                {
-                    throw new FileNotFoundException($"Missing Dockerfile: {dockerfilePath}");
-                }
-
-                var dockerfileContent = await File.ReadAllTextAsync(dockerfilePath);
-                sb.AppendLine("  dockerfile-inline = <<EOF");
-                sb.AppendLine(dockerfileContent.TrimEnd());
-                sb.AppendLine("EOF");
+                sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
             }
-            else
+            else if (!useInlineDockerFile)
             {
-                if (hasDockerfile)
-                {
-                    sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
-                }
-                else
-                {
-                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
-                }
+                sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
+            }
+
+            if (hasDockerfileInline)
+            {
+                sb.AppendLine("  dockerfile-inline = item[\"with.dockerfile-inline\"]");
             }
 
             sb.AppendLine("}\n");
@@ -405,7 +407,12 @@ public class DockerHclGenerator
 
     private static string QuoteLiteral(string value)
     {
-        return "\"" + Escape(value).Replace("${", "$${").Replace("%{", "%%{") + "\"";
+        return "\"" + Escape(value)
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n")
+            .Replace("\t", "\\t")
+            .Replace("${", "$${")
+            .Replace("%{", "%%{") + "\"";
     }
 
     private static string Escape(string value)
@@ -498,6 +505,8 @@ public class DockerHclGenerator
 
     private record TargetItem(string Key, TargetDefinition Definition, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
     {
+        public string DockerfileInline { get; } = Definition.With.GetValueOrDefault("dockerfile-inline") as string;
+
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
