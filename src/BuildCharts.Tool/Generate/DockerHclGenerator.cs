@@ -50,15 +50,15 @@ public class DockerHclGenerator
 
         // Emit targets as matrix per type.
         var groupedTargetsByType = buildConfig.Targets
-            .SelectMany(kvp => kvp.Value.Select(def => new { kvp.Key, def }))
-            .GroupBy(x => x.def.Type)
+            .SelectMany(kvp => kvp.Value.Select(def => (kvp.Key, Definition: def)))
+            .GroupBy(x => x.Definition.Type)
             .ToList();
 
         foreach (var targetGroup in groupedTargetsByType)
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, buildConfig.Types.GetValueOrDefault(type)?.Target)).ToList();
+            var targets = CollectTypeTargets(buildConfig, targetGroup);
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type, targets);
@@ -415,6 +415,12 @@ public class DockerHclGenerator
         return value
             .Replace("\\", "\\\\")
             .Replace("\"", "\\\"");
+    }
+
+    private static List<TargetItem> CollectTypeTargets(BuildConfig buildConfig, IGrouping<string, (string Key, TargetDefinition Definition)> targetGroup)
+    {
+        var typeTarget = buildConfig.Types.GetValueOrDefault(targetGroup.Key)?.Target;
+        return targetGroup.Select(item => new TargetItem(item.Key, item.Definition, typeTarget)).ToList();
     }
 
     private static Dictionary<string, List<string>> CollectTypeMatrix(BuildConfig buildConfig, string type)
