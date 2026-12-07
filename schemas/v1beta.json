@@ -101,7 +101,7 @@
           "properties": {
             "contexts": { "$ref": "#/$defs/contextMap" },
             "dockerfile-inline": {
-              "description": "Dockerfile contents to pass directly to Docker Bake.",
+              "description": "Uses the string value as an inline Dockerfile for the build target.",
               "type": "string",
               "pattern": "\\S"
             },
