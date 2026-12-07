@@ -84,7 +84,15 @@ public class DockerHclGenerator
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
-            sb.AppendLine(hasTarget ? "  target = item[\"target.stage\"]" : $"  target = {QuoteLiteral(defaultTargetStage)}");
+
+            if (hasTarget)
+            {
+                sb.AppendLine("  target = item[\"target.stage\"]");
+            }
+            else
+            {
+                sb.AppendLine($"  target = {QuoteLiteral(defaultTargetStage)}");
+            }
 
             if (hasTypeMatrix)
             {
@@ -454,30 +462,24 @@ public class DockerHclGenerator
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
 
-        // A named context can shadow a Dockerfile stage with the same name.
-        if (type != "build" && !result.ContainsKey("build"))
+        var hasImplicitBuild = type != "build" && !result.ContainsKey("build");
+        if (hasImplicitBuild)
         {
-            var consumers = targets.Where(item => !item.TargetStage.Equals("build", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (consumers.Count == targets.Count)
-            {
-                result.Add("build", "target:build");
-            }
-            else
-            {
-                foreach (var item in consumers)
-                {
-                    item.Contexts.TryAdd("build", "target:build");
-                }
-            }
+            result.Add("build", "target:build");
         }
 
-        // Bake uses one contexts expression for the whole matrix. If one item overrides
-        // build, each item needs its own value.
-        if (targets.Any(item => item.Contexts.ContainsKey("build")) && result.Remove("build", out var defaultBuild))
+        // Bake uses one contexts expression for the matrix. An item can override build,
+        // and the implicit context must not shadow a Dockerfile stage named build.
+        var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
+        var hasBuildStage = hasImplicitBuild && targets.Any(item => item.TargetStage.Equals("build", StringComparison.OrdinalIgnoreCase));
+        if ((hasBuildOverride || hasBuildStage) && result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
-                item.Contexts.TryAdd("build", defaultBuild);
+                if (!hasImplicitBuild || !item.TargetStage.Equals("build", StringComparison.OrdinalIgnoreCase))
+                {
+                    item.Contexts.TryAdd("build", defaultBuild);
+                }
             }
         }
 
