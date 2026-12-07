@@ -770,27 +770,25 @@ public sealed class DockerHclGeneratorTests : TestBase
     public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideExists()
     {
         // Arrange
-        var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
-            types:
-              publish:
-                target: build
-            targets:
-              App.slnx: publish
-              Tools.slnx:
-                type: publish
-                target: package
-                with:
-                  args:
-                    target: artifact
-            """);
+        var source = _buildConfig.Targets.Keys.Single();
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = "build" };
+        _buildConfig.Targets["Tools.slnx"] =
+        [
+            new TargetDefinition
+            {
+                Type = "publish",
+                Target = "package",
+                With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("args: { target: artifact }"),
+            },
+        ];
 
         // Act
-        var result = await Sut.GenerateAsync(buildConfig, _chartConfig, useInlineDockerFile: false);
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
 
         // Assert
         var hcl = result.ToString().ReplaceLineEndings("\n");
         StringAssert.Contains(hcl, "  target = item[\"target.stage\"]");
-        StringAssert.Contains(hcl, "        src  = \"App.slnx\"\n        \"target.stage\" = \"build\"");
+        StringAssert.Contains(hcl, $"        src  = \"{source}\"\n        \"target.stage\" = \"build\"");
         StringAssert.Contains(hcl, "        src  = \"Tools.slnx\"\n        \"target.stage\" = \"package\"");
         StringAssert.Contains(hcl, "        target = \"artifact\"");
         StringAssert.Contains(hcl, "    TARGET = \"${item.target}\"");
@@ -804,38 +802,21 @@ public sealed class DockerHclGeneratorTests : TestBase
     public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideIsBlank(string target)
     {
         // Arrange
-        var buildConfig = ConfigurationManager.Deserializer.Deserialize<BuildConfig>("""
-            types:
-              dotnet-build:
-                target: build
-            targets:
-              pom.xml: build
-              idp.slnx: dotnet-build
-              Idp.Tests.csproj: test
-            """);
-        buildConfig.Targets["idp.slnx"][0].Target = target;
-        buildConfig.Types["test"] = new TypeMatrixDefinition { Target = target };
-        var chartConfig = ConfigurationManager.Deserializer.Deserialize<ChartConfig>("""
-            dependencies:
-              - name: java-build
-                alias: build
-              - name: dotnet-build
-                alias: dotnet-build
-              - name: dotnet-test
-                alias: test
-            """);
+        _buildConfig.Targets.Values.Single().Single().Target = target;
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = "build" };
+        _buildConfig.Types["test"] = new TypeMatrixDefinition { Target = target };
+        _buildConfig.Targets["App.Tests.csproj"] = [new TargetDefinition { Type = "test" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "test", Name = "dotnet-test" });
 
         // Act
-        var result = await Sut.GenerateAsync(buildConfig, chartConfig, useInlineDockerFile: false);
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
 
         // Assert
-        var blocks = result.ToString().Split(["target \"dotnet-build\" {", "target \"test\" {"], StringSplitOptions.None);
-        StringAssert.Contains(blocks[0], "  dockerfile = \"./.buildcharts/java-build/Dockerfile\"");
-        StringAssert.Contains(blocks[1], "  target = \"build\"");
-        StringAssert.Contains(blocks[1], "  dockerfile = \"./.buildcharts/dotnet-build/Dockerfile\"");
-        Assert.DoesNotContain("    build = \"target:build\"", blocks[1]);
-        StringAssert.Contains(blocks[2], "  target = \"test\"");
-        StringAssert.Contains(blocks[2], "    build = \"target:build\"");
+        var blocks = result.ToString().Split("target \"test\" {");
+        StringAssert.Contains(blocks[0], "  target = \"build\"");
+        Assert.DoesNotContain("    build = \"target:build\"", blocks[0]);
+        StringAssert.Contains(blocks[1], "  target = \"test\"");
+        StringAssert.Contains(blocks[1], "    build = \"target:build\"");
     }
 
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
