@@ -63,12 +63,11 @@ public class GenerateCommand
             var (_, chartConfig) = await ConfigurationManager.ReadChartConfigAsync(ct);
             var (_, chartLock) = useLockFile ? await ConfigurationManager.ReadChartLockAsync(ct) : (null, new ChartLock());
 
+            await ChartValidator.ValidateConfigAsync(buildConfig, chartConfig);
             await ChartValidator.ValidateLockFileAsync(chartConfig, chartLock, useLockFile, ct);
 
             Console.WriteLine("Pulling charts...");
             await _chartManager.UpdateAsync(chartConfig, chartLock, useLockFile: useLockFile, updateChartLockFile: false, ct: ct);
-
-            await ChartValidator.ValidateConfigAsync(buildConfig, chartConfig, UseInlineDockerFile);
 
             var plugins = PluginManager.LoadPlugins(buildConfig.Plugins);
             foreach (var plugin in plugins)

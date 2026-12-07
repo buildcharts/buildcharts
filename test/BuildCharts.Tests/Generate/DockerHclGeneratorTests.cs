@@ -784,6 +784,20 @@ public sealed class DockerHclGeneratorTests : TestBase
         Assert.DoesNotContain("secret", result.ToString());
     }
 
+    [TestMethod]
+    public async Task GenerateAsync_ShouldThrowDirectoryNotFoundExceptionForMissingInlineChart()
+    {
+        // Arrange
+        var chartName = $"publish-inline-missing-{Guid.NewGuid():N}";
+        _chartConfig.Dependencies[0].Name = chartName;
+
+        // Act
+        var result = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: true));
+
+        // Assert
+        StringAssert.Contains(result.Message, Path.Combine(chartName, "Dockerfile"));
+    }
+
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
     {
         var expected = matrixValues.
