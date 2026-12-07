@@ -80,7 +80,7 @@ public class DockerHclGenerator
 
             var chartDockerfilePath = $".buildcharts/{chartAlias}/Dockerfile";
             string chartDockerfileInline = null;
-            if (useInlineDockerFile && !hasDockerfile && targets.Any(x => x.DockerfileInline is null))
+            if (useInlineDockerFile && !hasDockerfile && hasDockerfileInline && targets.Any(x => x.DockerfileInline is null))
             {
                 chartDockerfileInline = (await File.ReadAllTextAsync(chartDockerfilePath)).TrimEnd();
             }
@@ -291,19 +291,26 @@ public class DockerHclGenerator
                 sb.AppendLine("  allow = \"${item.allow}\"");
             }
 
-            if (chartDockerfileInline is not null && !hasDockerfileInline)
+            if (useInlineDockerFile && !hasDockerfile)
             {
-                sb.AppendLine("  dockerfile-inline = <<EOF");
-                sb.AppendLine(chartDockerfileInline);
-                sb.AppendLine("EOF");
-            }
-            else if (hasDockerfile)
-            {
-                sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
+                if (!hasDockerfileInline)
+                {
+                    var dockerfileContent = await File.ReadAllTextAsync(chartDockerfilePath);
+                    sb.AppendLine("  dockerfile-inline = <<EOF");
+                    sb.AppendLine(dockerfileContent.TrimEnd());
+                    sb.AppendLine("EOF");
+                }
             }
             else
             {
-                sb.AppendLine($"  dockerfile = \"./{chartDockerfilePath}\"");
+                if (hasDockerfile)
+                {
+                    sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
+                }
+                else
+                {
+                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
+                }
             }
 
             if (hasDockerfileInline)
