@@ -795,24 +795,17 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    public async Task GenerateAsync_ShouldThrowFileNotFoundExceptionForInlineDockerfileInTarget()
+    public async Task GenerateAsync_ShouldThrowDirectoryNotFoundExceptionForMissingInlineChart()
     {
         // Arrange
         var chartName = $"publish-inline-missing-{Guid.NewGuid():N}";
-        _chartConfig.Dependencies[0].Alias = "publish";
         _chartConfig.Dependencies[0].Name = chartName;
-        _buildConfig.Targets["src/dotnet-krp/dotnet-krp.csproj"][0].With = new Dictionary<string, object>();
 
-        // Act + Assert
-        try
-        {
-            await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: true);
-            Assert.Fail("Expected FileNotFoundException was not thrown.");
-        }
-        catch (FileNotFoundException ex)
-        {
-            StringAssert.Contains(ex.Message, $".buildcharts/{chartName}/Dockerfile");
-        }
+        // Act
+        var result = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: true));
+
+        // Assert
+        StringAssert.Contains(result.Message, Path.Combine(chartName, "Dockerfile"));
     }
 
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)

@@ -82,11 +82,6 @@ public class DockerHclGenerator
             string chartDockerfileInline = null;
             if (useInlineDockerFile && !hasDockerfile && targets.Any(x => x.DockerfileInline is null))
             {
-                if (!File.Exists(chartDockerfilePath))
-                {
-                    throw new FileNotFoundException($"Missing Dockerfile: {chartDockerfilePath}");
-                }
-
                 chartDockerfileInline = (await File.ReadAllTextAsync(chartDockerfilePath)).TrimEnd();
             }
 
