@@ -60,12 +60,9 @@ public class DockerHclGenerator
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
             var configuredTargetStage = buildConfig.Types.GetValueOrDefault(type)?.Target;
             var defaultTargetStage = string.IsNullOrWhiteSpace(configuredTargetStage) ? type : configuredTargetStage;
-            var targets = targetGroup.Select(x => new TargetItem(
-                x.Key,
-                x.def,
-                string.IsNullOrWhiteSpace(x.def.Target) ? defaultTargetStage : x.def.Target,
-                ExtractArgs(x.def.With),
-                ExtractContexts(x.def.With))).ToList();
+            var targets = targetGroup
+                .Select(x => new TargetItem(x.Key, x.def, string.IsNullOrWhiteSpace(x.def.Target) ? defaultTargetStage : x.def.Target))
+                .ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type, targets);
@@ -521,8 +518,10 @@ public class DockerHclGenerator
         return name;
     }
 
-    private record TargetItem(string Key, TargetDefinition Definition, string TargetStage, Dictionary<string, object> Args, Dictionary<string, string> Contexts)
+    private record TargetItem(string Key, TargetDefinition Definition, string TargetStage)
     {
+        public Dictionary<string, object> Args { get; } = ExtractArgs(Definition.With);
+        public Dictionary<string, string> Contexts { get; } = ExtractContexts(Definition.With);
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
