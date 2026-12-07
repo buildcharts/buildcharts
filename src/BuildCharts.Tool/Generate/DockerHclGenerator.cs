@@ -58,8 +58,7 @@ public class DockerHclGenerator
         {
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
-            var targetOverride = buildConfig.Types.GetValueOrDefault(type)?.Target is { } stage && !string.IsNullOrWhiteSpace(stage) ? stage : type;
-            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, targetOverride)).ToList();
+            var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, buildConfig.Types.GetValueOrDefault(type)?.Target)).ToList();
 
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
             var typeContexts = CollectTypeContexts(buildConfig, type, targets);
@@ -505,11 +504,13 @@ public class DockerHclGenerator
         return name;
     }
 
-    private sealed class TargetItem(string key, TargetDefinition definition, string targetOverride)
+    private sealed class TargetItem(string key, TargetDefinition definition, string typeTarget)
     {
         public string Key { get; } = key;
         public TargetDefinition Definition { get; } = definition;
-        public string TargetStage { get; } = string.IsNullOrWhiteSpace(definition.Target) ? targetOverride : definition.Target;
+        public string TargetStage { get; } = !string.IsNullOrWhiteSpace(definition.Target) ? definition.Target
+            : !string.IsNullOrWhiteSpace(typeTarget) ? typeTarget
+            : definition.Type;
         public Dictionary<string, object> Args { get; } = ExtractArgs(definition.With);
         public Dictionary<string, string> Contexts { get; } = ExtractContexts(definition.With);
         public string[] Secrets { get; } = definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
