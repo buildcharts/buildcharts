@@ -291,31 +291,25 @@ public class DockerHclGenerator
                 sb.AppendLine("  allow = \"${item.allow}\"");
             }
 
-            if (useInlineDockerFile && !hasDockerfile)
+            if (hasDockerfile)
             {
-                if (!hasDockerfileInline)
-                {
-                    var dockerfileContent = await File.ReadAllTextAsync(chartDockerfilePath);
-                    sb.AppendLine("  dockerfile-inline = <<EOF");
-                    sb.AppendLine(dockerfileContent.TrimEnd());
-                    sb.AppendLine("EOF");
-                }
+                sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
             }
-            else
+            else if (!useInlineDockerFile)
             {
-                if (hasDockerfile)
-                {
-                    sb.AppendLine("  dockerfile = \"${item.dockerfile}\"");
-                }
-                else
-                {
-                    sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
-                }
+                sb.AppendLine($"  dockerfile = \"./.buildcharts/{chartAlias}/Dockerfile\"");
             }
 
             if (hasDockerfileInline)
             {
                 sb.AppendLine("  dockerfile-inline = item[\"with.dockerfile-inline\"]");
+            }
+            else if (useInlineDockerFile && !hasDockerfile)
+            {
+                var dockerfileContent = await File.ReadAllTextAsync(chartDockerfilePath);
+                sb.AppendLine("  dockerfile-inline = <<EOF");
+                sb.AppendLine(dockerfileContent.TrimEnd());
+                sb.AppendLine("EOF");
             }
 
             sb.AppendLine("}\n");
