@@ -81,10 +81,7 @@ public sealed class ChartValidatorTests : TestBase
         _chartConfig.Dependencies.Add(new ChartDependency { Alias = "test", Name = "dotnet-test" });
 
         // Act
-        var result = ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig);
-
-        // Assert
-        await result;
+        await ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig);
     }
 
     [TestMethod]
