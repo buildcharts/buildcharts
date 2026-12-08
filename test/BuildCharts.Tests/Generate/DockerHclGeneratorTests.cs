@@ -828,29 +828,25 @@ public sealed class DockerHclGeneratorTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(null)]
-    [DataRow("")]
-    [DataRow(" ")]
-    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideIsBlank(string target)
+    [DataRow(null, "build", "build")]
+    [DataRow("", "build", "build")]
+    [DataRow(" ", "build", "build")]
+    [DataRow(null, null, "publish")]
+    [DataRow("", "", "publish")]
+    [DataRow(" ", " ", "publish")]
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideIsBlank(string target, string typeTarget, string expectedStage)
     {
         // Arrange
         _buildConfig.Targets.Values.Single().Single().Target = target;
-        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = "build" };
-        _buildConfig.Types["test"] = new TypeMatrixDefinition { Target = target };
-        _buildConfig.Targets["App.Tests.csproj"] = [new TargetDefinition { Type = "test" }];
-        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "test", Name = "dotnet-test" });
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = typeTarget };
 
         // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
 
         // Assert
-        var blocks = result.ToString().Split("target \"test\" {");
-        StringAssert.Contains(blocks[0], "  target = item[\"target.stage\"]");
-        StringAssert.Contains(blocks[0], "        \"target.stage\" = \"build\"");
-        Assert.DoesNotContain("    build = \"target:build\"", blocks[0]);
-        StringAssert.Contains(blocks[1], "  target = item[\"target.stage\"]");
-        StringAssert.Contains(blocks[1], "        \"target.stage\" = \"test\"");
-        StringAssert.Contains(blocks[1], "    build = \"target:build\"");
+        var hcl = result.ToString();
+        StringAssert.Contains(hcl, $"        \"target.stage\" = \"{expectedStage}\"");
+        Assert.AreEqual(expectedStage != "build", hcl.Contains("    build = \"target:build\"", StringComparison.Ordinal));
     }
 
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
