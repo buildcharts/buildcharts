@@ -101,8 +101,14 @@
         "with": {
           "type": "object",
           "additionalProperties": true,
+          "not": { "required": ["dockerfile", "dockerfile-inline"] },
           "properties": {
             "contexts": { "$ref": "#/$defs/contextMap" },
+            "dockerfile-inline": {
+              "description": "Uses the string value as an inline Dockerfile for the build target.",
+              "type": "string",
+              "pattern": "\\S"
+            },
             "output": {
               "type": "array",
               "items": { "type": "string" }
