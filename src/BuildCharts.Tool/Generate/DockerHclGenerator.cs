@@ -139,7 +139,7 @@ public class DockerHclGenerator
                     sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", item.Secrets.Select(QuoteLiteral))}]");
                 }
 
-                sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.ResolveTargetStage(typeTarget))}");
+                sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.Target ?? typeTarget)}");
 
                 // Emit output in matrix.
                 if (hasOutput)
@@ -467,12 +467,12 @@ public class DockerHclGenerator
         // Bake uses one contexts expression for the matrix. An item can override build,
         // and the implicit context must not shadow a Dockerfile stage named build.
         var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
-        var hasTargetOverride = type != "build" && !configuredContexts.Keys.Any(key => key == "build") && targets.Any(item => item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase));
+        var hasTargetOverride = type != "build" && !configuredContexts.Keys.Any(key => key == "build") && targets.Any(item => (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase));
         if ((hasBuildOverride || hasTargetOverride) && result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
-                if (type == "build" || configuredContexts.Keys.Any(key => key == "build") || !item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
+                if (type == "build" || configuredContexts.Keys.Any(key => key == "build") || !(item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
                 {
                     item.Contexts.TryAdd("build", defaultBuild);
                 }
@@ -524,7 +524,6 @@ public class DockerHclGenerator
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
 
-        public string ResolveTargetStage(string typeTarget) =>
-            string.IsNullOrWhiteSpace(Definition.Target) ? typeTarget : Definition.Target;
+        public string Target => string.IsNullOrWhiteSpace(Definition.Target) ? null : Definition.Target;
     }
 }
