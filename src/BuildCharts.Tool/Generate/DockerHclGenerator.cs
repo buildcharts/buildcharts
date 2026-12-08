@@ -459,7 +459,11 @@ public class DockerHclGenerator
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
 
-        var hasImplicitBuild = type != "build" && result.TryAdd("build", "target:build");
+        var hasImplicitBuild = type != "build" && !result.ContainsKey("build");
+        if (type != "build")
+        {
+            result.TryAdd("build", "target:build");
+        }
 
         // Bake uses one contexts expression for the matrix. An item can override build,
         // and the implicit context must not shadow a Dockerfile stage named build.
