@@ -467,19 +467,21 @@ public class DockerHclGenerator
         // Bake uses one contexts expression for the matrix. An item can override build,
         // and the implicit context must not shadow a Dockerfile stage named build.
         var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
-        var hasTargetOverride = type != "build" && !configuredContexts.Keys.Any(key => key == "build") && targets.Any(item => (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase));
+        var hasTargetOverride = targets.Any(ShouldSkipImplicitBuildContext);
         if ((hasBuildOverride || hasTargetOverride) && result.Remove("build", out var defaultBuild))
         {
-            foreach (var item in targets)
+            foreach (var item in targets.Where(item => !ShouldSkipImplicitBuildContext(item)))
             {
-                if (type == "build" || configuredContexts.Keys.Any(key => key == "build") || !(item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
-                {
-                    item.Contexts.TryAdd("build", defaultBuild);
-                }
+                item.Contexts.TryAdd("build", defaultBuild);
             }
         }
 
         return result;
+
+        bool ShouldSkipImplicitBuildContext(TargetItem item) =>
+            type != "build" &&
+            !configuredContexts.Keys.Any(key => key == "build") &&
+            (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase);
     }
 
     private string CreateUniqueName(BuildConfig buildConfig, string src, string type)
