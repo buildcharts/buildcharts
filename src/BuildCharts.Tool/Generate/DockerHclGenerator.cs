@@ -467,9 +467,9 @@ public class DockerHclGenerator
 
         // Bake uses one contexts expression for the matrix. An item can override build,
         // and the implicit context must not shadow a Dockerfile stage named build.
-        var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
-        var hasBuildStage = hasImplicitBuild && targets.Any(item => item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase));
-        if ((hasBuildOverride || hasBuildStage) && result.Remove("build", out var defaultBuild))
+        if (targets.Any(item => item.Contexts.ContainsKey("build") ||
+                (hasImplicitBuild && item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))) &&
+            result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
