@@ -53,6 +53,7 @@ public class DockerHclGenerator
             .SelectMany(kvp => kvp.Value.Select(def => new { kvp.Key, def }))
             .GroupBy(x => x.def.Type)
             .ToList();
+
         var hasBuildTarget = groupedTargetsByType.Any(group => group.Key == "build");
 
         foreach (var targetGroup in groupedTargetsByType)
