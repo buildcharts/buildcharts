@@ -464,24 +464,26 @@ public class DockerHclGenerator
             result.TryAdd("build", "target:build");
         }
 
-        // Bake uses one contexts expression for the matrix. An item can override build,
-        // and the implicit context must not shadow a Dockerfile stage named build.
+        var shouldSkipImplicitBuildContext = (TargetItem item) =>
+            type != "build" &&
+            !configuredContexts.Keys.Any(key => key == "build") &&
+            (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase);
+
+        // Bake uses one contexts expression for the matrix. A build context override
+        // requires a separate binding for each item.
         var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
-        var hasTargetOverride = targets.Any(ShouldSkipImplicitBuildContext);
+
+        // An implicit build context can shadow a Dockerfile stage named build.
+        var hasTargetOverride = targets.Any(shouldSkipImplicitBuildContext);
         if ((hasBuildOverride || hasTargetOverride) && result.Remove("build", out var defaultBuild))
         {
-            foreach (var item in targets.Where(item => !ShouldSkipImplicitBuildContext(item)))
+            foreach (var item in targets.Where(item => !shouldSkipImplicitBuildContext(item)))
             {
                 item.Contexts.TryAdd("build", defaultBuild);
             }
         }
 
         return result;
-
-        bool ShouldSkipImplicitBuildContext(TargetItem item) =>
-            type != "build" &&
-            !configuredContexts.Keys.Any(key => key == "build") &&
-            (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase);
     }
 
     private string CreateUniqueName(BuildConfig buildConfig, string src, string type)
