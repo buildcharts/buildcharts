@@ -459,7 +459,6 @@ public class DockerHclGenerator
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
 
-        var hasImplicitBuild = type != "build" && !result.ContainsKey("build");
         if (type != "build")
         {
             result.TryAdd("build", "target:build");
@@ -467,11 +466,11 @@ public class DockerHclGenerator
 
         // Bake uses one contexts expression for the matrix. An item can override build,
         // and the implicit context must not shadow a Dockerfile stage named build.
-        if (targets.Any(item => item.Contexts.ContainsKey("build") || (hasImplicitBuild && item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))) && result.Remove("build", out var defaultBuild))
+        if (targets.Any(item => item.Contexts.ContainsKey("build") || (type != "build" && !configuredContexts.Keys.Contains("build", StringComparer.Ordinal) && item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))) && result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
-                if (!hasImplicitBuild || !item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
+                if (type == "build" || configuredContexts.Keys.Contains("build", StringComparer.Ordinal) || !item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
                 {
                     item.Contexts.TryAdd("build", defaultBuild);
                 }
