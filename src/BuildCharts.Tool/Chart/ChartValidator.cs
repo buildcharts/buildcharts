@@ -13,11 +13,6 @@ public static class ChartValidator
     public static Task ValidateConfigAsync(BuildConfig buildConfig, ChartConfig chartConfig)
     {
         var totalBuildTargets = buildConfig.Targets.SelectMany(x => x.Value).Count(x => x.Type == "build");
-        if (totalBuildTargets == 0)
-        {
-            throw new InvalidOperationException("Invalid build.yml - Missing build target.");
-        }
-
         if (totalBuildTargets > 1)
         {
             throw new InvalidOperationException("Invalid build.yml - Only 1 build target is supported.");

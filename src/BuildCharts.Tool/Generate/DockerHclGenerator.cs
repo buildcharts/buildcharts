@@ -54,6 +54,8 @@ public class DockerHclGenerator
             .GroupBy(x => x.def.Type)
             .ToList();
 
+        var hasBuildTarget = groupedTargetsByType.Any(group => group.Key == "build");
+
         foreach (var targetGroup in groupedTargetsByType)
         {
             var type = targetGroup.Key;
@@ -61,7 +63,7 @@ public class DockerHclGenerator
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
             var typeTarget = CollectTypeTarget(buildConfig, type);
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type, targets, typeTarget);
+            var typeContexts = CollectTypeContexts(buildConfig, type, targets, typeTarget, hasBuildTarget);
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -454,12 +456,12 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets, string typeTarget)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets, string typeTarget, bool hasBuildTarget)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
 
-        if (type != "build")
+        if (hasBuildTarget && type != "build")
         {
             result.TryAdd("build", "target:build");
         }

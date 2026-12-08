@@ -74,6 +74,17 @@ public sealed class ChartValidatorTests : TestBase
     }
 
     [TestMethod]
+    public async Task ValidateConfigAsync_ShouldSucceed_WhenBuildTargetIsMissing()
+    {
+        // Arrange
+        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "test" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "test", Name = "dotnet-test" });
+
+        // Act
+        await ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig);
+    }
+
+    [TestMethod]
     public async Task ValidateConfigAsync_ShouldSucceed_WhenSingleBuildTargetAndKnownTypes()
     {
         // Arrange
@@ -134,20 +145,6 @@ public sealed class ChartValidatorTests : TestBase
         // Assert
         var result = Assert.Throws<InvalidOperationException>(action);
         StringAssert.Contains(result.Message, "Only 1 build target is supported");
-    }
-
-    [TestMethod]
-    public void ValidateConfigAsync_ShouldThrowInvalidOperation_WhenBuildTargetMissing()
-    {
-        // Arrange
-        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "test" }];
-
-        // Act
-        Action action = () => ChartValidator.ValidateConfigAsync(_buildConfig, _chartConfig).GetAwaiter().GetResult();
-        var result = Assert.Throws<InvalidOperationException>(action);
-
-        // Assert
-        StringAssert.Contains(result.Message, "Missing build target");
     }
 
     [TestMethod]
