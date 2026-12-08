@@ -19,11 +19,13 @@ public class VariableDefinition
 public class TargetDefinition
 {
     public string Type { get; set; }
+    public string Target { get; set; }
     public Dictionary<string, object> With { get; set; } = new();
 }
 
 public class TypeMatrixDefinition
 {
+    public string Target { get; set; }
     public Dictionary<string, string> Contexts { get; set; } = [];
     public Dictionary<string, List<string>> Matrix { get; set; } = [];
 }

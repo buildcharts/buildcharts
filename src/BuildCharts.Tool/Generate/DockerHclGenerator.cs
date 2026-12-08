@@ -59,9 +59,9 @@ public class DockerHclGenerator
             var type = targetGroup.Key;
             var chartAlias = chartConfig.Dependencies.FirstOrDefault(d => d.Alias.Equals(type, StringComparison.OrdinalIgnoreCase))?.Name;
             var targets = targetGroup.Select(x => new TargetItem(x.Key, x.def, ExtractArgs(x.def.With), ExtractContexts(x.def.With))).ToList();
-
+            var typeTarget = CollectTypeTarget(buildConfig, type);
             var typeMatrix = CollectTypeMatrix(buildConfig, type);
-            var typeContexts = CollectTypeContexts(buildConfig, type, targets);
+            var typeContexts = CollectTypeContexts(buildConfig, type, targets, typeTarget);
 
             var argKeys = CollectArgKeys(targets);
             var contextKeys = CollectContextKeys(targets);
@@ -80,7 +80,7 @@ public class DockerHclGenerator
 
             sb.AppendLine($"target \"{type}\" {{");
             sb.AppendLine($"  inherits = [\"_common\"]");
-            sb.AppendLine($"  target = \"{type}\"");
+            sb.AppendLine("  target = item[\"target.stage\"]");
 
             if (hasTypeMatrix)
             {
@@ -138,6 +138,8 @@ public class DockerHclGenerator
                 {
                     sb.AppendLine($"        \"with.secrets\" = [{string.Join(", ", item.Secrets.Select(QuoteLiteral))}]");
                 }
+
+                sb.AppendLine($"        \"target.stage\" = {QuoteLiteral(item.Target ?? typeTarget)}");
 
                 // Emit output in matrix.
                 if (hasOutput)
@@ -422,6 +424,12 @@ public class DockerHclGenerator
             .Replace("\"", "\\\"");
     }
 
+    private static string CollectTypeTarget(BuildConfig buildConfig, string type)
+    {
+        var target = buildConfig.Types.GetValueOrDefault(type)?.Target;
+        return string.IsNullOrWhiteSpace(target) ? type : target;
+    }
+
     private static Dictionary<string, List<string>> CollectTypeMatrix(BuildConfig buildConfig, string type)
     {
         if (!buildConfig.Types.TryGetValue(type, out var typeMatrix) || typeMatrix?.Matrix == null)
@@ -446,7 +454,7 @@ public class DockerHclGenerator
         return normalized;
     }
 
-    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets)
+    private static Dictionary<string, string> CollectTypeContexts(BuildConfig buildConfig, string type, IReadOnlyList<TargetItem> targets, string typeTarget)
     {
         var configuredContexts = buildConfig.Types.GetValueOrDefault(type)?.Contexts ?? [];
         var result = new Dictionary<string, string>(configuredContexts);
@@ -456,11 +464,18 @@ public class DockerHclGenerator
             result.TryAdd("build", "target:build");
         }
 
-        // Bake uses one contexts expression for the whole matrix. If one item overrides
-        // build, each item needs its own value.
-        if (targets.Any(item => item.Contexts.ContainsKey("build")) && result.Remove("build", out var defaultBuild))
+        // Preserve explicitly configured build contexts when selecting the build stage.
+        var shouldSkipImplicitBuildContext = (TargetItem item) => type != "build" && !configuredContexts.Keys.Any(key => key == "build") && (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase);
+
+        // Bake uses one contexts expression for the matrix. A build context override
+        // requires a separate binding for each item.
+        var hasBuildOverride = targets.Any(item => item.Contexts.ContainsKey("build"));
+
+        // An implicit build context can shadow a Dockerfile stage named build.
+        var hasTargetOverride = targets.Any(shouldSkipImplicitBuildContext);
+        if ((hasBuildOverride || hasTargetOverride) && result.Remove("build", out var defaultBuild))
         {
-            foreach (var item in targets)
+            foreach (var item in targets.Where(item => !shouldSkipImplicitBuildContext(item)))
             {
                 item.Contexts.TryAdd("build", defaultBuild);
             }
@@ -510,5 +525,7 @@ public class DockerHclGenerator
         public string[] Secrets { get; } = Definition.With.GetValueOrDefault("secrets") is IEnumerable<object> entries
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
+
+        public string Target { get; } = string.IsNullOrWhiteSpace(Definition.Target) ? null : Definition.Target;
     }
 }

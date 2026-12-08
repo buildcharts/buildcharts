@@ -72,6 +72,13 @@ public class TargetTypeDefinitionYamlTypeConverter : IYamlTypeConverter
                     _ => throw new YamlException("Invalid 'type' format; expected string or list of strings")
                 };
 
+                var target = raw.GetValueOrDefault("target") switch
+                {
+                    null => null,
+                    string stage => stage,
+                    _ => throw new YamlException("Invalid 'target' format; expected a string")
+                };
+
                 var with = raw.TryGetValue("with", out var withVal) && withVal is Dictionary<object, object> dict
                     ? dict.ToDictionary(k => k.Key.ToString(), v => v.Value)
                     : new Dictionary<string, object>();
@@ -79,6 +86,7 @@ public class TargetTypeDefinitionYamlTypeConverter : IYamlTypeConverter
                 var items = types.Select(t => new TargetDefinition
                 {
                     Type = t,
+                    Target = target,
                     With = new Dictionary<string, object>(with),
                 }).ToList();
 

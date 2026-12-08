@@ -798,6 +798,57 @@ public sealed class DockerHclGeneratorTests : TestBase
         StringAssert.Contains(result.Message, Path.Combine(chartName, "Dockerfile"));
     }
 
+    [TestMethod]
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideExists()
+    {
+        // Arrange
+        var source = _buildConfig.Targets.Keys.Single();
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = "build" };
+        _buildConfig.Targets["Tools.slnx"] =
+        [
+            new TargetDefinition
+            {
+                Type = "publish",
+                Target = "package",
+                With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("args: { target: artifact }"),
+            },
+        ];
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString().ReplaceLineEndings("\n");
+        StringAssert.Contains(hcl, "  target = item[\"target.stage\"]");
+        StringAssert.Contains(hcl, $"        src  = \"{source}\"\n        \"target.stage\" = \"build\"");
+        StringAssert.Contains(hcl, "        src  = \"Tools.slnx\"\n        \"target.stage\" = \"package\"");
+        StringAssert.Contains(hcl, "        target = \"artifact\"");
+        StringAssert.Contains(hcl, "    TARGET = \"${item.target}\"");
+        AssertBuildContexts(hcl, "${item.contexts.build}", "", "target:build");
+    }
+
+    [TestMethod]
+    [DataRow(null, "build", "build")]
+    [DataRow("", "build", "build")]
+    [DataRow(" ", "build", "build")]
+    [DataRow(null, null, "publish")]
+    [DataRow("", "", "publish")]
+    [DataRow(" ", " ", "publish")]
+    public async Task GenerateAsync_ShouldUseConfiguredDockerfileStage_WhenTargetOverrideIsBlank(string target, string typeTarget, string expectedStage)
+    {
+        // Arrange
+        _buildConfig.Targets.Values.Single().Single().Target = target;
+        _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = typeTarget };
+
+        // Act
+        var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
+
+        // Assert
+        var hcl = result.ToString();
+        StringAssert.Contains(hcl, $"        \"target.stage\" = \"{expectedStage}\"");
+        Assert.AreEqual(expectedStage != "build", hcl.Contains("    build = \"target:build\"", StringComparison.Ordinal));
+    }
+
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
     {
         var expected = matrixValues.
