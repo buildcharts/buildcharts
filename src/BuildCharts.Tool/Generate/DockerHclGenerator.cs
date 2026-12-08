@@ -526,6 +526,6 @@ public class DockerHclGenerator
             ? entries.OfType<string>().Where(SecretHelper.IsValidDescriptor).ToArray()
             : [];
 
-        public string Target => string.IsNullOrWhiteSpace(Definition.Target) ? null : Definition.Target;
+        public string Target { get; } = string.IsNullOrWhiteSpace(Definition.Target) ? null : Definition.Target;
     }
 }
