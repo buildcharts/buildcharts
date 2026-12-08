@@ -468,13 +468,13 @@ public class DockerHclGenerator
         // and the implicit context must not shadow a Dockerfile stage named build.
         var usePerTargetBuildContext = targets.Any(item =>
             item.Contexts.ContainsKey("build") ||
-            (type != "build" && !configuredContexts.Keys.Contains("build", StringComparer.Ordinal) &&
+            (type != "build" && !configuredContexts.Keys.Any(key => key == "build") &&
                 item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase)));
         if (usePerTargetBuildContext && result.Remove("build", out var defaultBuild))
         {
             foreach (var item in targets)
             {
-                if (type == "build" || configuredContexts.Keys.Contains("build", StringComparer.Ordinal) || !item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
+                if (type == "build" || configuredContexts.Keys.Any(key => key == "build") || !item.ResolveTargetStage(typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase))
                 {
                     item.Contexts.TryAdd("build", defaultBuild);
                 }
