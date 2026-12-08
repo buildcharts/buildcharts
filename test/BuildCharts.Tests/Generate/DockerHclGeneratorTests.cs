@@ -184,7 +184,8 @@ public sealed class DockerHclGeneratorTests : TestBase
     public async Task GenerateAsync_ShouldEmitBuildContextInTarget()
     {
         // Arrange
-        AddBuildTarget();
+        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "build" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "build", Name = "dotnet-build" });
 
         // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
@@ -232,7 +233,8 @@ public sealed class DockerHclGeneratorTests : TestBase
         // Arrange
         _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker' }");
         _buildConfig.Targets["src/other/other.csproj"] = [new TargetDefinition { Type = "publish" }];
-        AddBuildTarget();
+        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "build" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "build", Name = "dotnet-build" });
         if (typeContext != null)
         {
             _buildConfig.Types["publish"] = new TypeMatrixDefinition
@@ -254,7 +256,8 @@ public sealed class DockerHclGeneratorTests : TestBase
         // Arrange
         _buildConfig.Targets.Values.Single().Single().With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("contexts: { build: 'target:docker', Build: './other' }");
         _buildConfig.Targets["src/other/other.csproj"] = [new TargetDefinition { Type = "publish" }];
-        AddBuildTarget();
+        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "build" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "build", Name = "dotnet-build" });
         _buildConfig.Types["publish"] = new TypeMatrixDefinition
         {
             Contexts = new Dictionary<string, string> { ["BUILD"] = "./shared" },
@@ -831,7 +834,8 @@ public sealed class DockerHclGeneratorTests : TestBase
                 With = ConfigurationManager.Deserializer.Deserialize<Dictionary<string, object>>("args: { target: artifact }"),
             },
         ];
-        AddBuildTarget();
+        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "build" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "build", Name = "dotnet-build" });
 
         // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
@@ -858,7 +862,8 @@ public sealed class DockerHclGeneratorTests : TestBase
         // Arrange
         _buildConfig.Targets.Values.Single().Single().Target = target;
         _buildConfig.Types["publish"] = new TypeMatrixDefinition { Target = typeTarget };
-        AddBuildTarget();
+        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "build" }];
+        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "build", Name = "dotnet-build" });
 
         // Act
         var result = await Sut.GenerateAsync(_buildConfig, _chartConfig, useInlineDockerFile: false);
@@ -867,12 +872,6 @@ public sealed class DockerHclGeneratorTests : TestBase
         var hcl = result.ToString();
         StringAssert.Contains(hcl, $"        \"target.stage\" = \"{expectedStage}\"");
         Assert.AreEqual(expectedStage != "build", hcl.Contains("    build = \"target:build\"", StringComparison.Ordinal));
-    }
-
-    private void AddBuildTarget()
-    {
-        _buildConfig.Targets["buildcharts.sln"] = [new TargetDefinition { Type = "build" }];
-        _chartConfig.Dependencies.Add(new ChartDependency { Alias = "build", Name = "dotnet-build" });
     }
 
     private static void AssertBuildContexts(string hcl, string targetBinding, params string[] matrixValues)
