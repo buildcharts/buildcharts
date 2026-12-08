@@ -77,6 +77,7 @@ public sealed class BuildConfigTests : TestBase
               buildcharts.sln:
                 - type: build
                 - type: docker
+                  target: package
                   with:
                     base: mcr.microsoft.com/dotnet/aspnet:10.0
             """;
@@ -89,6 +90,7 @@ public sealed class BuildConfigTests : TestBase
         Assert.AreEqual(2, targets.Count);
         Assert.AreEqual("build", targets[0].Type);
         Assert.AreEqual("docker", targets[1].Type);
+        Assert.AreEqual("package", targets[1].Target);
         Assert.AreEqual("mcr.microsoft.com/dotnet/aspnet:10.0", targets[1].With["base"]);
     }
 
@@ -161,6 +163,7 @@ public sealed class BuildConfigTests : TestBase
             targets:
               buildcharts.sln:
                 type: [build, nuget]
+                target: package
                 with:
                   base: mcr.microsoft.com/dotnet/sdk:10.0
             """;
@@ -173,6 +176,7 @@ public sealed class BuildConfigTests : TestBase
         var types = targets.Select(t => t.Type).ToList();
 
         CollectionAssert.AreEquivalent(new[] { "build", "nuget" }, types);
+        Assert.IsTrue(targets.All(t => t.Target == "package"));
         Assert.IsTrue(targets.All(t => t.With.TryGetValue("base", out var baseImage) && Equals(baseImage, "mcr.microsoft.com/dotnet/sdk:10.0")));
     }
 

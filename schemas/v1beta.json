@@ -94,6 +94,10 @@
             }
           ]
         },
+        "target": {
+          "type": ["string", "null"],
+          "description": "Dockerfile stage to build for this entry. Overrides the default for its type."
+        },
         "with": {
           "type": "object",
           "additionalProperties": true,
@@ -135,6 +139,10 @@
       "additionalProperties": false,
       "unevaluatedProperties": false,
       "properties": {
+        "target": {
+          "type": ["string", "null"],
+          "description": "Default Dockerfile stage for this type. Defaults to the chart alias."
+        },
         "contexts": { "$ref": "#/$defs/contextMap" },
         "matrix": {
           "type": "object",
