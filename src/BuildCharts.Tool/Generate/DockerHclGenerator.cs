@@ -464,6 +464,7 @@ public class DockerHclGenerator
             result.TryAdd("build", "target:build");
         }
 
+        // Preserve explicitly configured build contexts when selecting the build stage.
         var shouldSkipImplicitBuildContext = (TargetItem item) => type != "build" && !configuredContexts.Keys.Any(key => key == "build") && (item.Target ?? typeTarget).Equals("build", StringComparison.OrdinalIgnoreCase);
 
         // Bake uses one contexts expression for the matrix. A build context override
