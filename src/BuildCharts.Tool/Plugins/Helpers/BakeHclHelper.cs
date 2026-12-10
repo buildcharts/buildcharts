@@ -6,10 +6,8 @@ namespace BuildCharts.Tool.Plugins.Helpers;
 
 public static class BakeHclHelper
 {
-    private const string TARGET_MARKER = "target \"test\"";
-
     /// <summary>
-    /// Ensures DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE in args of target "test"
+    /// Ensures DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE in args of target "test" and targets that build the "test" stage
     /// and maps host.docker.internal to the detected Docker host gateway IP.
     /// Modifies the supplied StringBuilder in place.
     /// </summary>
@@ -21,29 +19,35 @@ public static class BakeHclHelper
         }
 
         var text = sb.ToString();
+        var targets = Regex.Matches(text, @"(?m)^target\s+""([^""]+)""\s*\{");
+        var updated = false;
 
-        // 1) Locate target "test"
-        var targetMarkerIndex = text.IndexOf(TARGET_MARKER, StringComparison.OrdinalIgnoreCase);
-        if (targetMarkerIndex < 0)
+        // Update from the end so the positions of earlier targets stay valid.
+        for (var i = targets.Count - 1; i >= 0; i--)
+        {
+            var targetName = targets[i].Groups[1].Value;
+            var targetOpenBrace = targets[i].Index + targets[i].Length - 1;
+            var targetCloseBrace = FindClosingDelimiter(text, targetOpenBrace, '{', '}');
+            if (targetCloseBrace < 0)
+            {
+                throw new InvalidOperationException($"Malformed HCL: unmatched braces in target \"{targetName}\".");
+            }
+
+            if (targetName.Equals("test", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(text[targetOpenBrace..targetCloseBrace], @"""target\.stage""\s*=\s*""test"""))
+            {
+                AddExtraHosts(sb, targetName, targetOpenBrace, targetCloseBrace, testcontainersHostOverride, hostGatewayIp);
+                updated = true;
+            }
+        }
+
+        if (!updated)
         {
             Console.WriteLine($"Skipped updating docker-bake.hcl due to missing test target.");
-            return;
         }
+    }
 
-        // 2) Find '{' after marker
-        var targetOpenBrace = text.IndexOf('{', targetMarkerIndex);
-        if (targetOpenBrace < 0)
-        {
-            throw new InvalidOperationException($"Malformed HCL: missing '{{' after {TARGET_MARKER}.");
-        }
-
-        // 3) Find matching '}'
-        var targetCloseBrace = FindClosingDelimiter(text, targetOpenBrace, '{', '}');
-        if (targetCloseBrace < 0)
-        {
-            throw new InvalidOperationException($"Malformed HCL: unmatched braces in {TARGET_MARKER}.");
-        }
-
+    private static void AddExtraHosts(StringBuilder sb, string targetName, int targetOpenBrace, int targetCloseBrace, string testcontainersHostOverride, string hostGatewayIp)
+    {
         var blockStart = targetOpenBrace + 1; // first char after '{'
         var blockEnd = targetCloseBrace;
 
@@ -54,7 +58,7 @@ public static class BakeHclHelper
         var argsMatch = Regex.Match(body, @"(?m)^\s*args\s*=\s*\{");
         if (!argsMatch.Success)
         {
-            throw new InvalidOperationException("Expected an existing `args = { ... }` block in target \"test\".");
+            throw new InvalidOperationException($"Expected an existing `args = {{ ... }}` block in target \"{targetName}\".");
         }
 
         // absolute positions for the args block braces
@@ -95,7 +99,7 @@ public static class BakeHclHelper
         // If there's already any "extra-hosts =" attribute in this target, fail (same behavior as your secret snippet).
         if (body.IndexOf("extra-hosts =", StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            throw new InvalidOperationException("Malformed HCL: extra-hosts already exists in target \"test\".");
+            throw new InvalidOperationException($"Malformed HCL: extra-hosts already exists in target \"{targetName}\".");
         }
 
         // 5) Insert new extra hosts before the closing brace

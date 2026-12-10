@@ -82,6 +82,26 @@ public sealed class BakeHclHelperTests : TestBase
     }
 
     [TestMethod]
+    public void AddExtraHosts_ShouldUpdateTargetsBuildingTestStage()
+    {
+        var builder = new StringBuilder(
+            "target \"build\" {\n  args = {}\n  matrix = { item = [{ \"target.stage\" = \"build\" }] }\n}\n" +
+            "target \"test\" {\n  args = {}\n}\n" +
+            "target \"dotnet-test\" {\n  args = {}\n  matrix = { item = [{ \"target.stage\" = \"test\" }] }\n}\n");
+
+        BakeHclHelper.AddExtraHosts(builder, "172.18.0.2", "172.18.0.1");
+        var result = builder.ToString();
+        var build = result[..result.IndexOf("target \"test\"", StringComparison.Ordinal)];
+        var dotnetTest = result[result.IndexOf("target \"dotnet-test\"", StringComparison.Ordinal)..];
+
+        Assert.AreEqual(2, result.Split("DOCKER_HOST = \"tcp://172.18.0.2:2375\"").Length - 1);
+        Assert.AreEqual(2, result.Split("\"host.docker.internal\" = \"172.18.0.1\"").Length - 1);
+        Assert.IsFalse(build.Contains("DOCKER_HOST", StringComparison.Ordinal));
+        StringAssert.Contains(dotnetTest, "TESTCONTAINERS_HOST_OVERRIDE = \"172.18.0.2\"");
+        StringAssert.EndsWith(result, "  extra-hosts = {\n    \"host.docker.internal\" = \"172.18.0.1\"\n  }\n}\n");
+    }
+
+    [TestMethod]
     [DataRow("")]
     [DataRow("  secret = []\n")]
     [DataRow("  secret = [\"type=env,id=existing\"]\n")]
