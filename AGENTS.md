@@ -1,5 +1,9 @@
 # AGENTS instructions
 
+## Commit Standards
+- Use Conventional Commits for commit messages and pull request titles: `<type>(<scope>): <summary>`.
+- For a change to one plugin, use the lowercase plugin name with its version as scope (for example `feat(testcontainersdind@v1): ...`). Use `plugins` for changes that span plugins.
+
 ## Coding Standards
 - All log statements should be written on a single line in code.
 
