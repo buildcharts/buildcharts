@@ -4,7 +4,11 @@ updates:
     directory: "/charts/buildcharts"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
       interval: "monthly"
+    commit-message:
+      prefix: "chore(deps)"
