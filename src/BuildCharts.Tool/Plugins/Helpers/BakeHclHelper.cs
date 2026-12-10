@@ -7,7 +7,7 @@ namespace BuildCharts.Tool.Plugins.Helpers;
 public static class BakeHclHelper
 {
     /// <summary>
-    /// Ensures DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE in args of target "test" and targets that build the "test" stage
+    /// Ensures DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE in args of test targets and stages
     /// and maps host.docker.internal to the detected Docker host gateway IP.
     /// Modifies the supplied StringBuilder in place.
     /// </summary>
