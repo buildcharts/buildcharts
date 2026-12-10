@@ -7,6 +7,10 @@ namespace BuildCharts.Tool.Plugins.Helpers;
 
 public static class BakeHclHelper
 {
+    private static readonly Regex TargetRegex = new(@"(?m)^target\s+""([^""]+)""\s*\{");
+    private static readonly Regex TestStageRegex = new(@"""target\.stage""\s*=\s*""test""");
+    private static readonly Regex ArgsRegex = new(@"(?m)^\s*args\s*=\s*\{");
+
     /// <summary>
     /// Adds DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE args to test targets and stages
     /// and maps host.docker.internal to the detected Docker host gateway IP.
@@ -21,7 +25,7 @@ public static class BakeHclHelper
         var updated = false;
 
         // Patch from the last target so earlier positions stay valid.
-        foreach (var target in Regex.Matches(text, @"(?m)^target\s+""([^""]+)""\s*\{").Reverse())
+        foreach (var target in TargetRegex.Matches(text).Reverse())
         {
             var name = target.Groups[1].Value;
             var open = target.Index + target.Length - 1;
@@ -32,12 +36,13 @@ public static class BakeHclHelper
             }
 
             var body = text[open..close];
-            if (!name.Equals("test", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(body, @"""target\.stage""\s*=\s*""test"""))
+            var isTest = name.Equals("test", StringComparison.OrdinalIgnoreCase) || TestStageRegex.IsMatch(body);
+            if (!isTest)
             {
                 continue;
             }
 
-            var args = Regex.Match(body, @"(?m)^\s*args\s*=\s*\{");
+            var args = ArgsRegex.Match(body);
             if (!args.Success)
             {
                 throw new InvalidOperationException($"Expected an existing `args = {{ ... }}` block in target \"{name}\".");
@@ -53,13 +58,11 @@ public static class BakeHclHelper
             var argsBody = text[argsOpen..argsClose];
 
             // Keep existing overrides and add only missing arguments.
-            var missingArgs = new[] { ("DOCKER_HOST", dockerHost), ("TESTCONTAINERS_HOST_OVERRIDE", testcontainersHostOverride) }
-                .Where(arg => !Regex.IsMatch(argsBody, $@"(?m)^\s*{arg.Item1}\s*="))
-                .Select(arg => $"  {arg.Item1} = \"{arg.Item2}\"\n  ");
+            string Arg(string key, string value) => Regex.IsMatch(argsBody, $@"(?m)^\s*{key}\s*=") ? "" : $"  {key} = \"{value}\"\n  ";
 
             // Insert at the later position first so argsClose stays valid.
             sb.Insert(close, $"  extra-hosts = {{\n    \"host.docker.internal\" = \"{hostGatewayIp}\"\n  }}\n");
-            sb.Insert(argsClose, string.Concat(missingArgs));
+            sb.Insert(argsClose, Arg("DOCKER_HOST", dockerHost) + Arg("TESTCONTAINERS_HOST_OVERRIDE", testcontainersHostOverride));
             updated = true;
         }
 
