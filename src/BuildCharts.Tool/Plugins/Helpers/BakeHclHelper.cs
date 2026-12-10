@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -6,102 +7,69 @@ namespace BuildCharts.Tool.Plugins.Helpers;
 
 public static class BakeHclHelper
 {
-    private const string TARGET_MARKER = "target \"test\"";
+    private static readonly Regex TargetRegex = new(@"(?m)^target\s+""([^""]+)""\s*\{");
+    private static readonly Regex TestStageRegex = new(@"""target\.stage""\s*=\s*""test""");
+    private static readonly Regex ArgsRegex = new(@"(?m)^\s*args\s*=\s*\{");
 
     /// <summary>
-    /// Ensures DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE in args of target "test"
+    /// Adds DOCKER_HOST and TESTCONTAINERS_HOST_OVERRIDE args to test targets and stages
     /// and maps host.docker.internal to the detected Docker host gateway IP.
     /// Modifies the supplied StringBuilder in place.
     /// </summary>
     public static void AddExtraHosts(StringBuilder sb, string testcontainersHostOverride, string hostGatewayIp)
     {
-        if (sb == null)
-        {
-            throw new ArgumentNullException(nameof(sb));
-        }
+        ArgumentNullException.ThrowIfNull(sb);
 
         var text = sb.ToString();
-
-        // 1) Locate target "test"
-        var targetMarkerIndex = text.IndexOf(TARGET_MARKER, StringComparison.OrdinalIgnoreCase);
-        if (targetMarkerIndex < 0)
-        {
-            Console.WriteLine($"Skipped updating docker-bake.hcl due to missing test target.");
-            return;
-        }
-
-        // 2) Find '{' after marker
-        var targetOpenBrace = text.IndexOf('{', targetMarkerIndex);
-        if (targetOpenBrace < 0)
-        {
-            throw new InvalidOperationException($"Malformed HCL: missing '{{' after {TARGET_MARKER}.");
-        }
-
-        // 3) Find matching '}'
-        var targetCloseBrace = FindClosingDelimiter(text, targetOpenBrace, '{', '}');
-        if (targetCloseBrace < 0)
-        {
-            throw new InvalidOperationException($"Malformed HCL: unmatched braces in {TARGET_MARKER}.");
-        }
-
-        var blockStart = targetOpenBrace + 1; // first char after '{'
-        var blockEnd = targetCloseBrace;
-
-        // Snapshot just the target body for searches
-        var body = sb.ToString(blockStart, blockEnd - blockStart);
-
-        // ---- A) Ensure Docker and Testcontainers arguments inside args = { ... } ----
-        var argsMatch = Regex.Match(body, @"(?m)^\s*args\s*=\s*\{");
-        if (!argsMatch.Success)
-        {
-            throw new InvalidOperationException("Expected an existing `args = { ... }` block in target \"test\".");
-        }
-
-        // absolute positions for the args block braces
-        var argsStartAbs = blockStart + argsMatch.Index;
-        var argsOpenBrace = sb.ToString().IndexOf('{', argsStartAbs);
-        if (argsOpenBrace < 0)
-        {
-            throw new InvalidOperationException("Malformed HCL: args block missing '{'.");
-        }
-
-        var argsCloseBrace = FindClosingDelimiter(sb.ToString(), argsOpenBrace, '{', '}');
-        if (argsCloseBrace < 0)
-        {
-            throw new InvalidOperationException("Malformed HCL: unmatched braces in args block.");
-        }
-
-        var argsInner = sb.ToString(argsOpenBrace + 1, argsCloseBrace - argsOpenBrace - 1);
-        // Connect to DinD directly without changing where host.docker.internal points.
         var dockerHost = new UriBuilder("tcp", testcontainersHostOverride, 2375).Uri.GetLeftPart(UriPartial.Authority);
-        var arguments = new StringBuilder();
-        foreach (var (name, value) in new[]
+        var updated = false;
+
+        // Patch from the last target so earlier positions stay valid.
+        foreach (var target in TargetRegex.Matches(text).Reverse())
         {
-            ("DOCKER_HOST", dockerHost),
-            ("TESTCONTAINERS_HOST_OVERRIDE", testcontainersHostOverride)
-        })
-        {
-            // Preserve an existing override for either argument; add only missing values.
-            if (!Regex.IsMatch(argsInner, $@"(?m)^\s*{name}\s*=", RegexOptions.CultureInvariant))
+            var name = target.Groups[1].Value;
+            var open = target.Index + target.Length - 1;
+            var close = FindClosingDelimiter(text, open, '{', '}');
+            if (close < 0)
             {
-                arguments.Append($"  {name} = \"{value}\"\n  ");
+                throw new InvalidOperationException($"Malformed HCL: unmatched braces in target \"{name}\".");
             }
-        }
-        // Account for inserted arguments so extra-hosts stays inside the test target.
-        sb.Insert(argsCloseBrace, arguments);
-        blockEnd += arguments.Length;
 
-        // ---- B) Preserve host access separately from the DinD connection ----
-        // If there's already any "extra-hosts =" attribute in this target, fail (same behavior as your secret snippet).
-        if (body.IndexOf("extra-hosts =", StringComparison.OrdinalIgnoreCase) >= 0)
+            var body = text[open..close];
+            var isTest = name.Equals("test", StringComparison.OrdinalIgnoreCase) || TestStageRegex.IsMatch(body);
+            if (!isTest)
+            {
+                continue;
+            }
+
+            var args = ArgsRegex.Match(body);
+            if (!args.Success)
+            {
+                throw new InvalidOperationException($"Expected an existing `args = {{ ... }}` block in target \"{name}\".");
+            }
+
+            if (body.Contains("extra-hosts =", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Malformed HCL: extra-hosts already exists in target \"{name}\".");
+            }
+
+            var argsOpen = open + args.Index + args.Length - 1;
+            var argsClose = FindClosingDelimiter(text, argsOpen, '{', '}');
+            var argsBody = text[argsOpen..argsClose];
+
+            // Keep existing overrides and add only missing arguments.
+            string Arg(string key, string value) => Regex.IsMatch(argsBody, $@"(?m)^\s*{key}\s*=") ? "" : $"  {key} = \"{value}\"\n  ";
+
+            // Insert at the later position first so argsClose stays valid.
+            sb.Insert(close, $"  extra-hosts = {{\n    \"host.docker.internal\" = \"{hostGatewayIp}\"\n  }}\n");
+            sb.Insert(argsClose, Arg("DOCKER_HOST", dockerHost) + Arg("TESTCONTAINERS_HOST_OVERRIDE", testcontainersHostOverride));
+            updated = true;
+        }
+
+        if (!updated)
         {
-            throw new InvalidOperationException("Malformed HCL: extra-hosts already exists in target \"test\".");
+            Console.WriteLine("Skipped updating docker-bake.hcl due to missing test target.");
         }
-
-        // 5) Insert new extra hosts before the closing brace
-        sb.Insert(blockEnd, "  extra-hosts = {\n" +
-            $"    \"host.docker.internal\" = \"{hostGatewayIp}\"\n" +
-            "  }\n");
     }
 
     /// <summary>
